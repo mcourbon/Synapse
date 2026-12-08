@@ -663,7 +663,7 @@ avatarPlaceholder: {
               onPress={() => setShowImportModal(true)}>
               <View style={styles.settingLeft}>
                 <Ionicons name="cloud-upload-outline" size={24} color={theme.textSecondary} />
-                <Text style={dynamicStyles.settingText}>Importer des cartes (CSV)</Text>
+                <Text style={dynamicStyles.settingText}>Importer des cartes ou des notes</Text>
               </View>
               <Ionicons name="chevron-forward" size={20} color={theme.textSecondary} />
             </Pressable>
