@@ -23,6 +23,8 @@ export interface FsrsCardState {
   difficulty: number | null;
   lastReviewed?: string | Date | null;
   lapses?: number;
+  /** Intervalle actuel en jours : 0 (ou absent) tant que la carte n'a jamais été sue. */
+  interval?: number | null;
 }
 
 export interface FsrsResult {
@@ -115,11 +117,16 @@ export function scheduleNext(current: FsrsCardState, response: ReviewResponse, n
     // Comme avant : on rejoue la carte presque tout de suite plutôt que d'appliquer
     // l'intervalle long terme calculé par FSRS (qui ne s'applique qu'après un rappel réussi).
     nextReview.setMinutes(now.getMinutes() + 5);
+    // Un oubli ("lapse") ne compte que pour une carte déjà acquise (intervalle d'au moins
+    // un jour), comme dans FSRS/Anki. Rater une carte en cours d'apprentissage, ou la
+    // re-rater dans la même session, n'en ajoute pas : sinon 3 ratés le jour où on
+    // découvre une carte suffisaient à la classer "difficile".
+    const wasKnown = (current.interval ?? 0) >= 1;
     return {
       stability: newStability,
       difficulty: newDifficulty,
       interval: 0,
-      lapses: currentLapses + 1,
+      lapses: wasKnown ? currentLapses + 1 : currentLapses,
       lastReviewed: now,
       nextReview,
     };

@@ -796,6 +796,7 @@ export default function Home() {
         difficulty: card.difficulty ?? null,
         lastReviewed: card.last_reviewed,
         lapses: card.lapses || 0,
+        interval: card.interval ?? 0,
       },
       response
     );

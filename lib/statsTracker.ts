@@ -1,7 +1,7 @@
 // lib/statsTracker.ts
 import { supabase } from './supabase';
 import { logError } from './logger';
-import { toLocalDateKey, daysBetweenKeys } from '../utils/date';
+import { toLocalDateKey, nextDayStreak } from '../utils/date';
 
 export interface ReviewStats {
   userId: string;
@@ -60,29 +60,9 @@ export class StatsTracker {
         return;
       }
 
-      // Calculer la nouvelle streak
-      const lastStudyDate = existingStats.last_study_date;
-      let newStreak = existingStats.current_streak || 0;
+      // Calculer la nouvelle streak (même jour : inchangée, lendemain : +1, sinon 1)
+      const newStreak = nextDayStreak(existingStats.last_study_date, existingStats.current_streak, today);
       let newLongestStreak = existingStats.longest_streak || 0;
-
-      if (lastStudyDate) {
-        const diffDays = daysBetweenKeys(String(lastStudyDate).slice(0, 10), today);
-
-        // <= 0 : même jour, ou dernière date "dans le futur" (anciennes dates
-        // enregistrées en UTC, voyage vers un fuseau en retard) — on ne casse rien.
-        if (diffDays <= 0) {
-          // Même jour, pas de changement de streak
-          newStreak = existingStats.current_streak;
-        } else if (diffDays === 1) {
-          // Jour consécutif, incrémenter
-          newStreak = existingStats.current_streak + 1;
-        } else {
-          // Streak cassée, recommencer à 1
-          newStreak = 1;
-        }
-      } else {
-        newStreak = 1;
-      }
 
       // Mettre à jour le longest streak si nécessaire
       if (newStreak > newLongestStreak) {
