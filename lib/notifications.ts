@@ -1,7 +1,8 @@
 // lib/notifications.ts
 // Rappels de révision. Android : tâche en arrière-plan qui vérifie s'il y a vraiment des
-// cartes dues avant de notifier. iOS restreint trop l'exécution en fond pour ça de façon
-// fiable, donc on y programme un simple rappel quotidien à heure fixe.
+// cartes dues avant de notifier. Sur les deux plateformes, les rappels datés "série en
+// danger" de lib/streakReminder.ts (20 h, reprogrammés à chaque ouverture de l'accueil)
+// remplacent l'ancien rappel quotidien fixe d'iOS (19 h), qui faisait doublon.
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import * as TaskManager from 'expo-task-manager';
@@ -12,8 +13,6 @@ import { isDue } from '../utils/fsrs';
 
 export const NOTIFICATIONS_ENABLED_KEY = 'reviewRemindersEnabled';
 const BACKGROUND_TASK_NAME = 'synapse-due-cards-check';
-const IOS_REMINDER_HOUR = 19;
-const IOS_REMINDER_MINUTE = 0;
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -88,18 +87,6 @@ export async function enableReviewReminders(): Promise<boolean> {
   if (Platform.OS === 'android') {
     await BackgroundTask.registerTaskAsync(BACKGROUND_TASK_NAME, {
       minimumInterval: 6 * 60, // minutes ; l'OS espace généralement bien au-delà
-    });
-  } else if (Platform.OS === 'ios') {
-    await Notifications.scheduleNotificationAsync({
-      content: {
-        title: 'Synapse',
-        body: "C'est l'heure de réviser vos cartes !",
-      },
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.DAILY,
-        hour: IOS_REMINDER_HOUR,
-        minute: IOS_REMINDER_MINUTE,
-      },
     });
   }
 

@@ -16,13 +16,41 @@ import React from 'react';
 import { scheduleNext, isDue, getCardMastery, difficultyToEasePercent, ReviewResponse } from '../utils/fsrs';
 import { StatsTracker } from '../lib/statsTracker';
 import { isFiche, ficheSteps, cardTitle } from '../utils/fiche';
-import StreakFlame from '../components/StreakFlame';
+import StreakFlame, { isComboMilestone, comboColor } from '../components/StreakFlame';
 import ProfessionalProgressCircle from '../components/ProfessionalProgressCircle';
 import AnimatedSuccessIcon from '../components/AnimatedSuccessIcon';
 import SwipeableCard, { useCardSwipe, SwipeDirection } from '../components/SwipeableCard';
 import AnswerButtons from '../components/AnswerButtons';
 import UndoButton from '../components/UndoButton';
 import SessionSummary, { SessionResults, endSessionMessage, startSummaryAnimation } from '../components/SessionSummary';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import DailyGoalRing, { GOAL_DONE_COLOR } from '../components/DailyGoalRing';
+import CelebrationBanner, { Celebration, useCelebrations } from '../components/CelebrationBanner';
+import ReviewPop, { Pop } from '../components/ReviewPop';
+import InfoModal from '../components/InfoModal';
+import { Engagement, EMPTY_ENGAGEMENT, ReviewOutcome } from '../lib/statsTracker';
+import { scheduleStreakReminders } from '../lib/streakReminder';
+import { masteryLevelUp, reviewForecast, ReviewForecast } from '../utils/engagement';
+import { Achievement } from '../utils/achievements';
+import { MASTERY_COLORS, MASTERY_LABELS } from '../utils/cardMastery';
+import { hapticSuccess, hapticTick } from '../utils/haptics';
+
+/** Progression des cartes pendant une session (paliers franchis). */
+interface SessionProgress {
+  progressed: number;
+  mastered: number;
+}
+
+/** Collection proposée dans le choix "quoi réviser" de l'accueil. */
+interface DeckOption {
+  id: string;
+  name: string;
+  color?: string | null;
+  due: number;
+}
+
+const SCOPE_STORAGE_KEY = 'reviewScopeDeckId';
+const FREEZE_COLOR = '#38BDF8';
 
 // Couleurs hardcodées — module level (iOS safe, jamais dans StyleSheet inside component)
 interface PendingAnswer {
@@ -33,6 +61,9 @@ interface PendingAnswer {
     index: number;
     streak: number;
     results: SessionResults;
+    todayCount: number;
+    progress: SessionProgress;
+    bestCombo: number;
   };
 }
 
@@ -45,13 +76,49 @@ const staticStyles = StyleSheet.create({
     fontWeight: 'bold',
     textAlign: 'center',
   },
+  scopeBadgeText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '700',
+  },
 });
+
+/** Annonces à faire après l'enregistrement d'une réponse (badges, gels de série). */
+function outcomeCelebrations(outcome: ReviewOutcome): Celebration[] {
+  const items: Celebration[] = [];
+  if (outcome.frozenDays.length > 0) {
+    const n = outcome.frozenDays.length;
+    items.push({
+      title: 'Série sauvée !',
+      subtitle: `Un gel de série a couvert ${n > 1 ? `${n} jours manqués` : 'le jour manqué'} : ${outcome.streak} jours d'affilée.`,
+      icon: 'snow',
+      color: FREEZE_COLOR,
+    });
+  }
+  if (outcome.earnedFreeze) {
+    items.push({
+      title: 'Gel de série gagné',
+      subtitle: `${outcome.streak} jours d'affilée : un jour manqué te sera pardonné.`,
+      icon: 'snow',
+      color: FREEZE_COLOR,
+    });
+  }
+  return [...items, ...achievementCelebrations(outcome.unlocked)];
+}
+
+function achievementCelebrations(unlocked: Achievement[]): Celebration[] {
+  return unlocked.map(a => ({ title: `Badge débloqué : ${a.title}`, subtitle: a.description, icon: a.icon, color: a.color }));
+}
+
+function plural(n: number, word: string): string {
+  return `${n} ${word}${n > 1 ? 's' : ''}`;
+}
 
 export default function Home() {
   const router = useRouter();
   const { user } = useAuth();
   const { theme, isDark } = useTheme();
-  const { refreshStats } = useStats();
+  const { refreshStats, stats } = useStats();
 
   // ---- Écran d'accueil ----
   const [homeCard, setHomeCard] = useState<Card | null>(null);
@@ -59,6 +126,25 @@ export default function Home() {
   const [cardAddedToast, setCardAddedToast] = useState(false);
   const hideCardAddedToast = React.useCallback(() => setCardAddedToast(false), []);
   const [totalCardsCount, setTotalCardsCount] = useState<number>(0);
+  // Cartes dues dans le périmètre choisi (toutes les collections, ou une seule)
+  const [scopedDueCount, setScopedDueCount] = useState(0);
+  // Cartes dues ailleurs quand une seule collection est choisie
+  const [otherDecksDue, setOtherDecksDue] = useState(0);
+  const [forecast, setForecast] = useState<ReviewForecast>({ tomorrow: 0, next: null });
+
+  // ---- Quoi réviser : toutes les collections (null) ou une seule ----
+  const [scopeDeckId, setScopeDeckId] = useState<string | null>(null);
+  const [scopeLoaded, setScopeLoaded] = useState(false);
+  const [deckOptions, setDeckOptions] = useState<DeckOption[]>([]);
+  const [showScopePicker, setShowScopePicker] = useState(false);
+  const scopeName = scopeDeckId ? deckOptions.find(d => d.id === scopeDeckId)?.name ?? null : null;
+
+  // ---- Objectif du jour, série, célébrations ----
+  const [engagement, setEngagement] = useState<Engagement>(EMPTY_ENGAGEMENT);
+  const celebrations = useCelebrations();
+  const [pop, setPop] = useState<Pop | null>(null);
+  const [sessionProgress, setSessionProgress] = useState<SessionProgress>({ progressed: 0, mastered: 0 });
+  const [bestCombo, setBestCombo] = useState(0);
 
   // ---- Mode accueil <-> révision ----
   // Anciennement une vraie navigation vers /review/global (presentation: 'modal').
@@ -423,23 +509,160 @@ export default function Home() {
       shadowRadius: 8,
       elevation: 6,
     },
+    // Calque de l'accueil dans la zone centrale de la topBar (anneau de l'objectif)
+    centerHomeLayer: {
+      position: 'absolute',
+      top: -2,
+      left: 0,
+      right: 0,
+      alignItems: 'center',
+    },
+    homeSubtitle: {
+      fontSize: 14,
+      lineHeight: 20,
+      color: theme.textSecondary,
+      textAlign: 'center',
+      marginTop: 10,
+    },
+    doneIcon: {
+      alignSelf: 'center',
+      marginBottom: 10,
+    },
+    popWrapper: {
+      position: 'absolute',
+      top: topOffset + 28,
+      left: 0,
+      right: 0,
+      alignItems: 'center',
+      zIndex: 20,
+    },
+    scopePillWrapper: {
+      position: 'absolute',
+      bottom: 104,
+      left: 20,
+      right: 20,
+      alignItems: 'center',
+    },
+    scopePill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      maxWidth: '100%',
+      backgroundColor: theme.surface,
+      borderRadius: 22,
+      paddingVertical: 10,
+      paddingHorizontal: 16,
+      shadowColor: theme.shadow,
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.12,
+      shadowRadius: 4,
+      elevation: 3,
+    },
+    scopePillText: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: theme.text,
+      flexShrink: 1,
+    },
+    scopeBadge: {
+      minWidth: 22,
+      paddingHorizontal: 6,
+      height: 22,
+      borderRadius: 11,
+      backgroundColor: theme.primary,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    scopeList: {
+      paddingHorizontal: 20,
+      paddingBottom: 20,
+      gap: 8,
+    },
+    scopeOption: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      paddingVertical: 14,
+      paddingHorizontal: 16,
+      borderRadius: 14,
+      borderWidth: 2,
+      borderColor: theme.border,
+      backgroundColor: theme.surface,
+    },
+    scopeOptionActive: {
+      borderColor: theme.primary,
+      backgroundColor: `${theme.primary}14`,
+    },
+    scopeDot: {
+      width: 12,
+      height: 12,
+      borderRadius: 6,
+    },
+    scopeOptionName: {
+      flex: 1,
+      fontSize: 15,
+      fontWeight: '600',
+      color: theme.text,
+    },
+    scopeOptionDue: {
+      fontSize: 13,
+      color: theme.textSecondary,
+    },
+    endSessionExtras: {
+      alignSelf: 'stretch',
+      gap: 8,
+      marginBottom: 24,
+      marginTop: -12,
+    },
+    endSessionExtraRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      backgroundColor: theme.background,
+      borderRadius: 12,
+      paddingVertical: 10,
+      paddingHorizontal: 12,
+    },
+    endSessionExtraText: {
+      flex: 1,
+      fontSize: 14,
+      fontWeight: '600',
+      color: theme.text,
+    },
   });
+
+  // Périmètre de révision choisi la dernière fois (par utilisateur, sur cet appareil)
+  useEffect(() => {
+    if (!user) return;
+    AsyncStorage.getItem(`${SCOPE_STORAGE_KEY}:${user.id}`)
+      .then(value => setScopeDeckId(value || null))
+      .finally(() => setScopeLoaded(true));
+  }, [user]);
 
   useFocusEffect(
     React.useCallback(() => {
-      if (user) {
+      if (user && scopeLoaded) {
         updateHomeScreenCard();
-        fetchTotalCardsCount();
       }
-    }, [user])
+    }, [user, scopeLoaded, scopeDeckId])
   );
 
+  // Badges "permanents" (collections créées, cartes maîtrisées), vérifiés quand les
+  // stats du profil changent — pas à chaque réponse.
   useEffect(() => {
-    if (user) {
-      updateHomeScreenCard();
-      fetchTotalCardsCount();
-    }
-  }, [user]);
+    if (!user || (stats.totalDecks === 0 && stats.cardsMastered === 0)) return;
+    StatsTracker.checkAchievements(user.id, { decksCount: stats.totalDecks, masteredCards: stats.cardsMastered })
+      .then(unlocked => celebrations.push(...achievementCelebrations(unlocked)));
+  }, [user, stats.totalDecks, stats.cardsMastered]);
+
+  const chooseScope = (deckId: string | null) => {
+    setShowScopePicker(false);
+    if (!user || deckId === scopeDeckId) return;
+    setScopeDeckId(deckId);
+    const key = `${SCOPE_STORAGE_KEY}:${user.id}`;
+    (deckId ? AsyncStorage.setItem(key, deckId) : AsyncStorage.removeItem(key)).catch(() => {});
+    // updateHomeScreenCard est relancé par useFocusEffect (dépend de scopeDeckId)
+  };
 
   // Bouton retour matériel Android : en révision, on revient à l'accueil plutôt que
   // de quitter l'app (il n'y a pas de route empilée à dépiler, tout se passe sur cet
@@ -456,78 +679,74 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
 
+  // Une seule lecture de toutes les cartes de l'utilisateur alimente l'accueil : la
+  // tinycard (une carte due au hasard dans le périmètre choisi), les compteurs, le choix
+  // des collections, les prévisions quand tout est révisé, et l'objectif du jour.
   async function updateHomeScreenCard() {
     if (!user) return;
 
     try {
-      // On réutilise la fonction qui cherche les cartes dues
-      const dueCards = await fetchAllDueCards();
+      const allCards = await fetchAllCards();
+      const due = allCards.filter(card => isDue(card.next_review));
 
-      if (dueCards && dueCards.length > 0) {
-        // S'il y a des cartes à réviser, on en choisit une au hasard
-        const randomIndex = Math.floor(Math.random() * dueCards.length);
-        setHomeCard(dueCards[randomIndex]);
-      } else {
-        // S'il n'y a AUCUNE carte à réviser, on met l'état à null
-        setHomeCard(null);
+      // Collections proposées : celles qui ont des cartes, avec leur nombre de cartes dues
+      const options = new Map<string, DeckOption>();
+      for (const card of allCards) {
+        const deck = (card as any).decks;
+        if (!options.has(card.deck_id)) {
+          options.set(card.deck_id, { id: card.deck_id, name: deck?.name ?? 'Collection', color: deck?.color, due: 0 });
+        }
+        if (isDue(card.next_review)) options.get(card.deck_id)!.due++;
       }
+      setDeckOptions([...options.values()].sort((a, b) => a.name.localeCompare(b.name)));
+
+      // Collection choisie supprimée (ou vidée) entre-temps : retour à "toutes"
+      let scope = scopeDeckId;
+      if (scope && !options.has(scope)) {
+        scope = null;
+        setScopeDeckId(null);
+        AsyncStorage.removeItem(`${SCOPE_STORAGE_KEY}:${user.id}`).catch(() => {});
+      }
+
+      const scopedDue = scope ? due.filter(card => card.deck_id === scope) : due;
+      const scopedAll = scope ? allCards.filter(card => card.deck_id === scope) : allCards;
+      setTotalCardsCount(allCards.length);
+      setScopedDueCount(scopedDue.length);
+      setOtherDecksDue(due.length - scopedDue.length);
+      setForecast(reviewForecast(scopedAll.map(card => card.next_review)));
+      setHomeCard(scopedDue.length > 0 ? scopedDue[Math.floor(Math.random() * scopedDue.length)] : null);
+
+      const nextEngagement = await StatsTracker.getEngagement(user.id);
+      setEngagement(nextEngagement);
+      scheduleStreakReminders(nextEngagement, due.length);
     } catch (err) {
-      setHomeCard(null); // En cas d'erreur, on n'affiche rien non plus
+      logError('Home.updateHomeScreenCard', err);
+      setHomeCard(null); // En cas d'erreur, on n'affiche rien
     }
   }
 
-  // Récupère toutes les cartes dues, utilisée à la fois pour la tinycard d'accueil
-  // et pour construire la file de la session de révision.
-  async function fetchAllDueCards() {
+  // Toutes les cartes de l'utilisateur, avec le nom et la couleur de leur collection.
+  async function fetchAllCards(): Promise<Card[]> {
     if (!user) return [];
-
-    try {
-      const { data: allCards, error } = await supabase
-        .from('cards')
-        .select(`
-          *,
-          decks!inner(user_id)
-        `)
-        .eq('decks.user_id', user.id)
-        .order('created_at', { ascending: false });
-
-      if (error) {
-        return [];
-      }
-
-      if (!allCards) return [];
-
-      // Filtrer les cartes dues
-      const dueCards = allCards.filter(card => {
-        return isDue(card.next_review);
-      });
-
-      return dueCards;
-    } catch (err) {
+    const { data, error } = await supabase
+      .from('cards')
+      .select(`
+        *,
+        decks!inner(user_id, name, color)
+      `)
+      .eq('decks.user_id', user.id)
+      .order('created_at', { ascending: false });
+    if (error) {
+      logError('Home.fetchAllCards', error);
       return [];
     }
+    return data || [];
   }
 
-  async function fetchTotalCardsCount() {
-    if (!user) return;
-
-    try {
-      // On utilise { count: 'exact', head: true } pour être plus performant.
-      // On ne récupère que le compte, pas les données des cartes.
-      const { count, error } = await supabase
-        .from('cards')
-        .select('id, decks!inner(user_id)', { count: 'exact', head: true })
-        .eq('decks.user_id', user.id);
-
-      if (error) {
-        logError('Home.fetchTotalCardsCount', error);
-        return;
-      }
-
-      setTotalCardsCount(count || 0);
-    } catch (error) {
-      logError('Home.fetchTotalCardsCount', error);
-    }
+  // Cartes dues du périmètre choisi, pour construire la file de la session.
+  async function fetchScopedDueCards(): Promise<Card[]> {
+    const due = (await fetchAllCards()).filter(card => isDue(card.next_review));
+    return scopeDeckId ? due.filter(card => card.deck_id === scopeDeckId) : due;
   }
 
   const openQuickAdd = () => {
@@ -573,6 +792,8 @@ export default function Home() {
     return motivationalMessages[index];
   };
 
+  const allDone = !homeCard && totalCardsCount > 0;
+
   const getCardTextMessage = () => {
     // Cas 1: Il y a une carte à réviser
     if (homeCard) {
@@ -580,10 +801,32 @@ export default function Home() {
     }
     // Cas 2: Il n'y a pas de carte à réviser, mais l'utilisateur a déjà créé des cartes
     if (totalCardsCount > 0) {
-      return "Toutes vos cartes sont à jour !";
+      return scopeName ? 'Cette collection est à jour !' : "Tout est révisé pour aujourd'hui !";
     }
     // Cas 3: L'utilisateur n'a encore jamais créé de carte
     return "Commencez par créer votre premier deck !";
+  };
+
+  // Ligne sous le texte de la tinycard : combien il en reste, ou quand ça reprend.
+  const getCardSubtitle = (): string | null => {
+    if (homeCard) {
+      return scopedDueCount > 1 ? `${plural(scopedDueCount, 'carte')} à réviser` : null;
+    }
+    if (!allDone) return null;
+    if (otherDecksDue > 0) return `${plural(otherDecksDue, 'carte')} à réviser dans tes autres collections`;
+    if (forecast.tomorrow > 0) return `Demain : ${plural(forecast.tomorrow, 'carte')} à réviser`;
+    if (forecast.next) {
+      const date = forecast.next.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+      return `Prochaine révision : ${date}`;
+    }
+    return null;
+  };
+
+  // Petit rebond de la carte quand il n'y a rien à réviser (au lieu d'une alerte)
+  const bounceCard = () => {
+    hapticTick();
+    scaleAnimation.setValue(0.94);
+    Animated.spring(scaleAnimation, { toValue: 1, tension: 220, friction: 5, useNativeDriver: true }).start();
   };
 
   // ---- Transition accueil -> révision ----
@@ -592,9 +835,14 @@ export default function Home() {
   // switch — inutile de le faire fondre, seuls le chrome autour (topBar, bandeau du
   // haut) et la forme/position de la carte s'animent.
   const handleHomeCardPress = async () => {
-    const cards = await fetchAllDueCards();
+    if (!homeCard) {
+      bounceCard();
+      return;
+    }
+    const cards = await fetchScopedDueCards();
     if (cards.length === 0) {
-      Alert.alert('Aucune carte due', 'Toutes vos cartes sont à jour ! Revenez plus tard.');
+      bounceCard();
+      updateHomeScreenCard();
       return;
     }
     startReviewSession(cards);
@@ -623,6 +871,9 @@ export default function Home() {
     setShowAnswer(false);
     setRevealedSteps(1);
     setSessionResults({});
+    setSessionProgress({ progressed: 0, mastered: 0 });
+    setBestCombo(0);
+    setPop(null);
     sessionStartRef.current = Date.now();
     setStreak(0);
     setCardStartTime(new Date());
@@ -659,7 +910,6 @@ export default function Home() {
       // tinycard pourrait reproposer une carte qu'on vient juste de réviser.
       writeQueueRef.current.then(() => {
         updateHomeScreenCard();
-        fetchTotalCardsCount();
       });
     });
   };
@@ -752,19 +1002,27 @@ export default function Home() {
   };
 
   // Écrit une réponse en base, en file derrière les précédentes (voir writeQueueRef).
-  const persistReview = (card: Card, update: Partial<Card>, response: ReviewResponse, studyTime: number) => {
+  const persistReview = (
+    card: Card,
+    update: Partial<Card>,
+    response: ReviewResponse,
+    studyTime: number,
+    extra: { knewStubbornCard: boolean; becameMastered: boolean }
+  ) => {
     writeQueueRef.current = writeQueueRef.current.then(async () => {
       try {
         const { error } = await supabase.from('cards').update(update).eq('id', card.id);
         if (error) throw error;
 
-        await StatsTracker.trackReview({
+        const outcome = await StatsTracker.trackReview({
           userId: user!.id,
           response,
           cardId: card.id,
           deckId: card.deck_id,
           studyTime,
+          ...extra,
         });
+        celebrations.push(...outcomeCelebrations(outcome));
       } catch (error) {
         logError('Home.persistReview', error);
         // Une seule alerte par session, pas une par carte si le réseau est coupé
@@ -787,8 +1045,10 @@ export default function Home() {
     const response: ReviewResponse = direction === 'right' ? 'medium' : 'hard';
     const knewIt = response !== 'hard';
 
-    // Streak de réussites d'affilée : "je savais" l'incrémente, "à revoir" la remet à zéro
-    setStreak(prev => (knewIt ? prev + 1 : 0));
+    // Streak de réussites d'affilée (combo) : "je savais" l'incrémente, "à revoir" la remet à zéro
+    const nextCombo = knewIt ? streak + 1 : 0;
+    setStreak(nextCombo);
+    setBestCombo(Math.max(bestCombo, nextCombo));
 
     const result = scheduleNext(
       {
@@ -816,18 +1076,69 @@ export default function Home() {
     if (!knewIt) queue.push(updatedCard);
     setDueCards(queue);
     // Seule la 1re réponse d'une carte compte pour le résumé ("sue du premier coup")
-    if (!(card.id in sessionResults)) {
-      setSessionResults({ ...sessionResults, [card.id]: knewIt });
+    const nextResults = card.id in sessionResults ? sessionResults : { ...sessionResults, [card.id]: knewIt };
+    setSessionResults(nextResults);
+
+    // Palier de maîtrise franchi (consolidation, révision, maîtrisée) : pastille + vibration
+    const levelUp = knewIt
+      ? masteryLevelUp(
+          getCardMastery(card.stability, card.difficulty, card.lapses || 0),
+          getCardMastery(result.stability, result.difficulty, result.lapses)
+        )
+      : null;
+    if (levelUp) {
+      setSessionProgress({
+        progressed: sessionProgress.progressed + 1,
+        mastered: sessionProgress.mastered + (levelUp === 'maîtrisé' ? 1 : 0),
+      });
+      setPop({ id: Date.now(), label: `${MASTERY_LABELS[levelUp]} !`, icon: levelUp === 'maîtrisé' ? 'star' : 'trending-up', color: MASTERY_COLORS[levelUp] });
+      hapticSuccess();
+    } else if (isComboMilestone(nextCombo)) {
+      setPop({ id: Date.now(), label: `Combo x${nextCombo}`, icon: 'flame', color: comboColor(nextCombo) });
+      hapticSuccess();
     }
+
+    // Objectif du jour : compté tout de suite à l'écran (l'écriture en base suit)
+    const nextTodayCount = engagement.todayCount + 1;
+    if (engagement.todayCount < engagement.dailyGoal && nextTodayCount >= engagement.dailyGoal) {
+      celebrations.push({
+        title: 'Objectif du jour atteint !',
+        subtitle: `${plural(engagement.dailyGoal, 'carte')} révisées aujourd'hui. Bravo !`,
+        icon: 'checkmark-circle',
+        color: GOAL_DONE_COLOR,
+      });
+    }
+    setEngagement({ ...engagement, todayCount: nextTodayCount });
 
     // La réponse précédente devient définitive, celle-ci reste annulable
     flushPendingAnswer();
     const studyTime = Math.floor((new Date().getTime() - cardStartTime.getTime()) / 1000);
+    const extra = { knewStubbornCard: knewIt && (card.lapses || 0) >= 3, becameMastered: levelUp === 'maîtrisé' };
     pendingAnswerRef.current = {
-      persist: () => persistReview(card, update, response, studyTime),
-      previous: { queue: dueCards, index: currentCardIndex, streak, results: sessionResults },
+      persist: () => persistReview(card, update, response, studyTime, extra),
+      previous: {
+        queue: dueCards,
+        index: currentCardIndex,
+        streak,
+        results: sessionResults,
+        todayCount: engagement.todayCount,
+        progress: sessionProgress,
+        bestCombo,
+      },
     };
     setCanUndo(true);
+
+    // Dernière carte : badge "Sans faute" si toute la session a été sue du premier coup
+    if (currentCardIndex + 1 >= queue.length) {
+      const answers = Object.values(nextResults);
+      if (answers.length >= 20 && answers.every(Boolean)) {
+        const size = answers.length;
+        writeQueueRef.current.then(() =>
+          StatsTracker.checkAchievements(user!.id, { perfectSessionSize: size })
+            .then(unlocked => celebrations.push(...achievementCelebrations(unlocked)))
+        );
+      }
+    }
 
     goToNextCard(queue.length);
     answeringRef.current = false;
@@ -848,12 +1159,16 @@ export default function Home() {
     pendingAnswerRef.current = null;
     setCanUndo(false);
 
-    const { queue, index, streak: previousStreak, results } = pending.previous;
+    const { queue, index, streak: previousStreak, results, todayCount, progress, bestCombo: previousBest } = pending.previous;
     const card = queue[index];
     setDueCards(queue);
     setCurrentCardIndex(index);
     setStreak(previousStreak);
     setSessionResults(results);
+    setEngagement({ ...engagement, todayCount });
+    setSessionProgress(progress);
+    setBestCombo(previousBest);
+    setPop(null);
     setCardStartTime(new Date());
     if (isFiche(card)) {
       setRevealedSteps(ficheSteps(card.front).length);
@@ -929,19 +1244,34 @@ export default function Home() {
           {/* Titre "Révision globale" + compteur, aligné avec les boutons de la
               topBar (comme dans l'ancien header de review/global.tsx) — pas dans le
               bandeau plus bas, qui ne sert qu'au message motivant de l'accueil. */}
-          <Animated.View
-            style={[styles.headerCenter, { opacity: reviewLayerOpacity }]}
-            pointerEvents={mode === 'review' ? 'box-none' : 'none'}
-            needsOffscreenAlphaCompositing
-          >
-            <Text style={styles.reviewTitleText}>Révision globale</Text>
-            {isReviewReady && (
-              <Text style={styles.reviewCounterText}>
-                {currentCardIndex + 1} / {dueCards.length}
-              </Text>
-            )}
-            {mode === 'review' && canUndo && !showEndSessionModal && <UndoButton onPress={handleUndo} />}
-          </Animated.View>
+          <View style={styles.headerCenter} pointerEvents="box-none">
+            {/* Accueil : objectif du jour, série de jours et gels (tap -> accomplissements) */}
+            <Animated.View
+              style={[styles.centerHomeLayer, { opacity: homeLayerOpacity }]}
+              pointerEvents={mode === 'home' ? 'box-none' : 'none'}
+            >
+              <DailyGoalRing
+                count={engagement.todayCount}
+                goal={engagement.dailyGoal}
+                streak={engagement.streak}
+                freezes={engagement.freezes}
+                onPress={() => router.push('/achievements')}
+              />
+            </Animated.View>
+            <Animated.View
+              style={{ alignItems: 'center', opacity: reviewLayerOpacity }}
+              pointerEvents={mode === 'review' ? 'box-none' : 'none'}
+              needsOffscreenAlphaCompositing
+            >
+              <Text style={styles.reviewTitleText} numberOfLines={1}>{scopeName ?? 'Révision globale'}</Text>
+              {isReviewReady && (
+                <Text style={styles.reviewCounterText}>
+                  {currentCardIndex + 1} / {dueCards.length}
+                </Text>
+              )}
+              {mode === 'review' && canUndo && !showEndSessionModal && <UndoButton onPress={handleUndo} />}
+            </Animated.View>
+          </View>
 
           {/* Conteneur neutre (sans fond propre) : chaque calque porte son propre
               habillage — le bouton profil reprend iconButton, StreakFlame garde son
@@ -1052,9 +1382,15 @@ export default function Home() {
                           bounces={false}
                           overScrollMode="never"
                         >
+                          {mode === 'home' && allDone && (
+                            <Ionicons name="checkmark-circle" size={36} color={GOAL_DONE_COLOR} style={styles.doneIcon} />
+                          )}
                           <Animated.Text selectable={false} style={[styles.cardText, { color: textTint }]}>
                             {mode === 'home' ? getCardTextMessage() : currentCard?.front}
                           </Animated.Text>
+                          {mode === 'home' && !!getCardSubtitle() && (
+                            <Text style={styles.homeSubtitle}>{getCardSubtitle()}</Text>
+                          )}
                         </ScrollView>
 
                         {mode === 'review' && showAnswer && <View style={styles.separator} />}
@@ -1082,6 +1418,35 @@ export default function Home() {
           </Animated.View>
         </Pressable>
         </View>
+
+        {/* Pastille de révision : palier de maîtrise franchi, palier de combo */}
+        {mode === 'review' && (
+          <View style={styles.popWrapper} pointerEvents="none">
+            <ReviewPop pop={pop} />
+          </View>
+        )}
+
+        {/* Choix de ce qu'on révise (toutes les collections ou une seule), sous la
+            carte de l'accueil. Masqué s'il n'y a qu'une collection. */}
+        {deckOptions.length > 1 && (
+          <Animated.View
+            style={[styles.scopePillWrapper, { opacity: homeLayerOpacity }]}
+            pointerEvents={mode === 'home' ? 'box-none' : 'none'}
+          >
+            <Pressable style={styles.scopePill} onPress={() => setShowScopePicker(true)}>
+              <Ionicons name="layers" size={18} color={theme.primary} />
+              <Text style={styles.scopePillText} numberOfLines={1}>
+                {scopeName ?? 'Toutes les collections'}
+              </Text>
+              {scopedDueCount > 0 && (
+                <View style={styles.scopeBadge}>
+                  <Text style={staticStyles.scopeBadgeText}>{scopedDueCount}</Text>
+                </View>
+              )}
+              <Ionicons name="chevron-down" size={16} color={theme.textSecondary} />
+            </Pressable>
+          </Animated.View>
+        )}
 
         {/* Réponses ("À revoir" / "Je savais"), uniquement en révision une fois la
             réponse révélée — ou la fiche entièrement dévoilée.
@@ -1135,7 +1500,6 @@ export default function Home() {
           setShowQuickAddModal(false);
           setCardAddedToast(true);
           await updateHomeScreenCard(); // Attendez que la mise à jour soit finie
-          await fetchTotalCardsCount();
         }}
       />
 
@@ -1192,12 +1556,80 @@ export default function Home() {
               progress={summaryAnimation}
             />
 
+            {/* Ce que la session a fait progresser : paliers de maîtrise, combo, objectif */}
+            <Animated.View style={[styles.endSessionExtras, { opacity: summaryAnimation }]}>
+              {sessionProgress.progressed > 0 && (
+                <View style={styles.endSessionExtraRow}>
+                  <Ionicons name="trending-up" size={18} color={MASTERY_COLORS['consolidation']} />
+                  <Text style={styles.endSessionExtraText}>
+                    {plural(sessionProgress.progressed, 'carte')} {sessionProgress.progressed > 1 ? 'ont' : 'a'} progressé
+                    {sessionProgress.mastered > 0 ? `, dont ${sessionProgress.mastered} maîtrisée${sessionProgress.mastered > 1 ? 's' : ''}` : ''}
+                  </Text>
+                </View>
+              )}
+              {bestCombo >= 5 && (
+                <View style={styles.endSessionExtraRow}>
+                  <Ionicons name="flame" size={18} color={comboColor(bestCombo)} />
+                  <Text style={styles.endSessionExtraText}>Meilleur combo : {bestCombo} d'affilée</Text>
+                </View>
+              )}
+              <View style={styles.endSessionExtraRow}>
+                <Ionicons
+                  name={engagement.todayCount >= engagement.dailyGoal ? 'checkmark-circle' : 'radio-button-off'}
+                  size={18}
+                  color={engagement.todayCount >= engagement.dailyGoal ? GOAL_DONE_COLOR : theme.primary}
+                />
+                <Text style={styles.endSessionExtraText}>
+                  {engagement.todayCount >= engagement.dailyGoal
+                    ? `Objectif du jour atteint (${engagement.todayCount}/${engagement.dailyGoal})`
+                    : `Objectif du jour : ${engagement.todayCount}/${engagement.dailyGoal}`}
+                </Text>
+              </View>
+            </Animated.View>
+
             <Pressable style={styles.endSessionButton} onPress={handleEndSession}>
               <Text style={staticStyles.endSessionButtonText}>Retour à l'accueil</Text>
             </Pressable>
           </Animated.View>
         </Animated.View>
       </Modal>
+
+      {/* Quoi réviser : toutes les collections ou une seule */}
+      <InfoModal
+        visible={showScopePicker}
+        onClose={() => setShowScopePicker(false)}
+        title="Que veux-tu réviser ?"
+        icon="layers"
+        iconColor={theme.primary}
+      >
+        <View style={styles.scopeList}>
+          {[{ id: null, name: 'Toutes les collections', color: theme.primary, due: deckOptions.reduce((n, d) => n + d.due, 0) } as const,
+            ...deckOptions].map(option => {
+            const active = option.id === scopeDeckId;
+            return (
+              <Pressable
+                key={option.id ?? 'all'}
+                style={[styles.scopeOption, active && styles.scopeOptionActive]}
+                onPress={() => chooseScope(option.id)}
+              >
+                {option.id ? (
+                  <View style={[styles.scopeDot, { backgroundColor: option.color || theme.primary }]} />
+                ) : (
+                  <Ionicons name="layers" size={16} color={theme.primary} />
+                )}
+                <Text style={styles.scopeOptionName} numberOfLines={1}>{option.name}</Text>
+                <Text style={styles.scopeOptionDue}>
+                  {option.due > 0 ? `${plural(option.due, 'carte')} à réviser` : 'À jour'}
+                </Text>
+                {active && <Ionicons name="checkmark" size={18} color={theme.primary} />}
+              </Pressable>
+            );
+          })}
+        </View>
+      </InfoModal>
+
+      {/* Célébrations : objectif du jour, badges, gels de série */}
+      <CelebrationBanner celebration={showEndSessionModal ? null : celebrations.current} onDone={celebrations.shift} />
     </SafeAreaView>
   );
 }

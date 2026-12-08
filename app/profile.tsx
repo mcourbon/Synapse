@@ -2,11 +2,11 @@
 import { View, Text, StyleSheet, Pressable, Alert, ScrollView, Linking, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { useStats } from '../contexts/StatsContext';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
 import { logError } from '../lib/logger';
 import { StatsTracker } from '../lib/statsTracker';
@@ -18,6 +18,9 @@ import ConfirmModal from '../components/ConfirmModal';
 import ImportCsvModal from '../components/ImportCsvModal';
 import ToggleSwitch from '../components/ToggleSwitch';
 import { enableReviewReminders, disableReviewReminders, areReviewRemindersEnabled } from '../lib/notifications';
+import { Engagement, EMPTY_ENGAGEMENT } from '../lib/statsTracker';
+import { ACHIEVEMENTS } from '../utils/achievements';
+import { DAILY_GOAL_OPTIONS } from '../utils/engagement';
 
 export default function Profile() {
   const { user, signOut } = useAuth();
@@ -37,6 +40,26 @@ export default function Profile() {
   const [isUpdatingUsername, setIsUpdatingUsername] = useState(false);
   const usernameInputRef = useRef<TextInput>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  // Objectif du jour et badges (accomplissements)
+  const [engagement, setEngagement] = useState<Engagement>(EMPTY_ENGAGEMENT);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (user) StatsTracker.getEngagement(user.id).then(setEngagement);
+    }, [user])
+  );
+
+  const handleChangeDailyGoal = async (goal: number) => {
+    if (!user || goal === engagement.dailyGoal) return;
+    const previous = engagement;
+    setEngagement({ ...engagement, dailyGoal: goal });
+    const saved = await StatsTracker.setDailyGoal(user.id, goal);
+    if (!saved) {
+      setEngagement(previous);
+      Alert.alert('Erreur', "Impossible d'enregistrer l'objectif. Réessaie plus tard.");
+    }
+  };
+  const unlockedAchievements = ACHIEVEMENTS.filter(a => engagement.achievements[a.id]).length;
 
   useEffect(() => {
     areReviewRemindersEnabled().then(setNotificationsEnabled);
@@ -339,6 +362,38 @@ const updateUsername = async () => {
       fontSize: 16,
       color: theme.text,
       marginLeft: 12,
+    },
+    settingValue: {
+      fontSize: 15,
+      fontWeight: '600',
+      color: theme.textSecondary,
+      marginRight: 6,
+    },
+    goalSetting: {
+      flexDirection: 'column',
+      alignItems: 'stretch',
+      gap: 12,
+    },
+    goalChips: {
+      flexDirection: 'row',
+      gap: 8,
+    },
+    goalChip: {
+      flex: 1,
+      paddingVertical: 8,
+      borderRadius: 10,
+      borderWidth: 2,
+      borderColor: theme.border,
+      alignItems: 'center',
+    },
+    goalChipActive: {
+      backgroundColor: theme.primary,
+      borderColor: theme.primary,
+    },
+    goalChipText: {
+      fontSize: 15,
+      fontWeight: '700',
+      color: theme.text,
     },
     logoutButton: {
       flexDirection: 'row',
@@ -660,6 +715,40 @@ avatarPlaceholder: {
 
             <Pressable
               style={dynamicStyles.settingItem}
+              onPress={() => router.push('/achievements')}>
+              <View style={styles.settingLeft}>
+                <Ionicons name="trophy-outline" size={24} color={theme.textSecondary} />
+                <Text style={dynamicStyles.settingText}>Accomplissements</Text>
+              </View>
+              <View style={styles.settingLeft}>
+                <Text style={dynamicStyles.settingValue}>{unlockedAchievements}/{ACHIEVEMENTS.length}</Text>
+                <Ionicons name="chevron-forward" size={20} color={theme.textSecondary} />
+              </View>
+            </Pressable>
+
+            <View style={[dynamicStyles.settingItem, dynamicStyles.goalSetting]}>
+              <View style={styles.settingLeft}>
+                <Ionicons name="checkmark-circle-outline" size={24} color={theme.textSecondary} />
+                <Text style={dynamicStyles.settingText}>Objectif du jour</Text>
+              </View>
+              <View style={dynamicStyles.goalChips}>
+                {DAILY_GOAL_OPTIONS.map(goal => {
+                  const active = goal === engagement.dailyGoal;
+                  return (
+                    <Pressable
+                      key={goal}
+                      style={[dynamicStyles.goalChip, active && dynamicStyles.goalChipActive]}
+                      onPress={() => handleChangeDailyGoal(goal)}
+                    >
+                      <Text style={[dynamicStyles.goalChipText, active && styles.goalChipTextActive]}>{goal}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            <Pressable
+              style={dynamicStyles.settingItem}
               onPress={() => setShowImportModal(true)}>
               <View style={styles.settingLeft}>
                 <Ionicons name="cloud-upload-outline" size={24} color={theme.textSecondary} />
@@ -886,6 +975,9 @@ const styles = StyleSheet.create({
   settingLeft: {
     flexDirection: 'row',
     alignItems: 'center',
+  },
+  goalChipTextActive: {
+    color: '#fff',
   },
   contactButtonText: {
     color: '#fff',

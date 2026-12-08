@@ -8,6 +8,21 @@ interface StreakFlameProps {
   streak: number;
 }
 
+/** Paliers de combo : la flamme change de couleur et "pulse" plus fort à chacun. */
+export const COMBO_MILESTONES = [5, 10, 20, 30, 50, 75, 100];
+
+export function isComboMilestone(streak: number): boolean {
+  return COMBO_MILESTONES.includes(streak) || (streak > 100 && streak % 50 === 0);
+}
+
+/** Couleur de la flamme selon le combo : orange, puis rouge, violet, bleu. */
+export function comboColor(streak: number): string {
+  if (streak >= 50) return '#0A84FF';
+  if (streak >= 20) return '#AF52DE';
+  if (streak >= 10) return '#FF3B30';
+  return '#FF9500';
+}
+
 export default function StreakFlame({ streak }: StreakFlameProps) {
   const { theme } = useTheme();
   const scaleAnim = useRef(new Animated.Value(1)).current;
@@ -15,8 +30,9 @@ export default function StreakFlame({ streak }: StreakFlameProps) {
 
   useEffect(() => {
     if (streak > prevStreak.current) {
-      scaleAnim.setValue(1.35);
-      Animated.spring(scaleAnim, { toValue: 1, tension: 200, friction: 6, useNativeDriver: true }).start();
+      // Palier de combo : pulsation nettement plus forte
+      scaleAnim.setValue(isComboMilestone(streak) ? 1.7 : 1.35);
+      Animated.spring(scaleAnim, { toValue: 1, tension: 200, friction: isComboMilestone(streak) ? 4 : 6, useNativeDriver: true }).start();
     }
     prevStreak.current = streak;
   }, [streak]);
@@ -63,7 +79,7 @@ export default function StreakFlame({ streak }: StreakFlameProps) {
 
   return (
     <Animated.View style={[styles.badge, { transform: [{ scale: scaleAnim }] }]}>
-      <Ionicons name="flame" size={20} color="#FF9500" />
+      <Ionicons name="flame" size={20} color={comboColor(streak)} />
       <Text style={styles.text}>{streak}</Text>
     </Animated.View>
   );

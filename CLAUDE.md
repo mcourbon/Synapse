@@ -25,7 +25,7 @@ npx expo run:ios
 npx expo run:android
 ```
 
-`npm test` runs the unit tests in `tests/` (Node's built-in `node:test` with type stripping, no dependency; tests import `../utils/x.ts` with the extension, hence `allowImportingTsExtensions`). Only pure modules are covered: `utils/fsrs.ts`, `utils/date.ts`, `utils/fiche.ts`. No lint. `npx tsc --noEmit` type-checks the whole project.
+`npm test` runs the unit tests in `tests/` (Node's built-in `node:test` with type stripping, no dependency; tests import `../utils/x.ts` with the extension, hence `allowImportingTsExtensions`). Only pure modules are covered: `utils/fsrs.ts`, `utils/date.ts`, `utils/fiche.ts`, `utils/engagement.ts`. No lint. `npx tsc --noEmit` type-checks the whole project.
 
 ## Environment Variables
 
@@ -48,7 +48,8 @@ All screens use `headerShown: false`. Auth is enforced at the root layout level 
 | `/` | Home dashboard **and** review session, same screen/component (see below) |
 | `/decks` | Collections list — CRUD on decks |
 | `/deck/[id]` | Deck detail/list **and** practice mode, same screen/component (see below) |
-| `/profile` | Profile, stats, settings |
+| `/profile` | Profile, stats, settings (daily goal, link to achievements) |
+| `/achievements` | Badges (some secret), streak, streak freezes, daily goal |
 
 There is no `/review/global` and no `/card/[id]` route (both deleted). Every
 route-based transition tried for either — `presentation: 'modal'`, plain push,
@@ -160,6 +161,28 @@ Migrated from a prior SM-2 implementation (`utils/spacedRepetition.ts`, deleted)
 ### Stats (`lib/statsTracker.ts`)
 
 Tracks per-user: streaks (answer streak: any non-`hard` answer increments it), `study_days` (JSONB array of local-day ISO dates for heatmap), hard/medium/easy review counts (profile shows "À revoir" = hard, "Je savais" = medium + easy), total study time (seconds), `cards_mastered` (stability ≥ 21 days and difficulty ≤ 6), `cards_difficult` (≥3 lapses). All written to `user_stats` table.
+
+### Engagement (`utils/engagement.ts`, `utils/achievements.ts`)
+
+No XP and no leaderboards, on purpose. Stored in `user_stats` columns added by
+`supabase/migrations/20261208120000_engagement.sql`: `daily_goal`, `daily_counts`
+(cards per local day, 120 days kept), `streak_freezes`, `frozen_days`, `achievements`
+(id -> unlock ISO date). `trackReview` writes core stats first, then these columns in a
+separate update, so a DB without the migration still works (engagement just stays empty).
+
+- **Scope**: the home pill picks "all collections" or one deck (AsyncStorage
+  `reviewScopeDeckId:<userId>`); the home tinycard, counts and review queue follow it.
+- **Daily goal ring** (`components/DailyGoalRing.tsx`) in the home top bar, which opens `/achievements`.
+- **Streak freeze**: one is earned every 7 consecutive days (max 2); missed days are covered
+  automatically on the next study day if enough freezes remain (`updateStreakOnStudy`).
+- **In-session feedback**: `components/ReviewPop.tsx` for card level-ups ("↑ Maîtrisée") and combo
+  milestones (`COMBO_MILESTONES` in `StreakFlame`, flame color changes); `components/CelebrationBanner.tsx`
+  for goal reached, freezes, and badges unlocked. The end modal shows the cards that progressed, the best combo, and the goal.
+- **Badges**: `ACHIEVEMENTS` with pure `check(ctx)`; time-based secret ones require `isReview`
+  so merely opening the app at night unlocks nothing.
+- **Reminders** (`lib/streakReminder.ts`): dated 20h notifications ("série en danger"),
+  rescheduled on each home load; replaced the former iOS daily 19h reminder.
+- **Collections list**: a segmented mastery bar and "X % maîtrisé" per deck (`masteryBreakdown`).
 
 ### Avatar Upload (`lib/avatarUpload.ts`)
 

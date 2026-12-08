@@ -1,7 +1,13 @@
 // lib/statsTracker.ts
 import { supabase } from './supabase';
 import { logError } from './logger';
-import { toLocalDateKey, nextDayStreak } from '../utils/date';
+import { toLocalDateKey, daysBetweenKeys } from '../utils/date';
+import {
+  addDailyCount, goalDaysReached, updateStreakOnStudy, effectiveStreak, DEFAULT_DAILY_GOAL,
+} from '../utils/engagement';
+import {
+  Achievement, AchievementContext, UnlockedAchievements, emptyAchievementContext, newlyUnlocked,
+} from '../utils/achievements';
 
 export interface ReviewStats {
   userId: string;
@@ -9,14 +15,54 @@ export interface ReviewStats {
   cardId: string;
   deckId: string;
   studyTime?: number; // temps en secondes
+  /** "Je savais" sur une carte oubliée au moins 3 fois (badge secret "Têtu"). */
+  knewStubbornCard?: boolean;
+  /** La carte vient de passer "maîtrisée" (le compteur en base n'est recalculé qu'au rafraîchissement des stats). */
+  becameMastered?: boolean;
 }
+
+/** Ce que la révision a déclenché, pour l'annoncer à l'écran. */
+export interface ReviewOutcome {
+  unlocked: Achievement[];
+  /** Jours manqués couverts par un gel de série à cette révision. */
+  frozenDays: string[];
+  earnedFreeze: boolean;
+  streak: number;
+}
+
+const EMPTY_OUTCOME: ReviewOutcome = { unlocked: [], frozenDays: [], earnedFreeze: false, streak: 0 };
+
+/** Objectif du jour, série et badges, tels qu'affichés sur l'accueil et le profil. */
+export interface Engagement {
+  dailyGoal: number;
+  todayCount: number;
+  /** Série de jours encore valable aujourd'hui (0 si perdue). */
+  streak: number;
+  studiedToday: boolean;
+  freezes: number;
+  achievements: UnlockedAchievements;
+}
+
+export const EMPTY_ENGAGEMENT: Engagement = {
+  dailyGoal: DEFAULT_DAILY_GOAL,
+  todayCount: 0,
+  streak: 0,
+  studiedToday: false,
+  freezes: 0,
+  achievements: {},
+};
 
 export class StatsTracker {
   /**
-   * Met à jour les stats après chaque révision
+   * Met à jour les stats après chaque révision.
+   *
+   * Deux écritures : les compteurs historiques d'abord, puis les colonnes "engagement"
+   * (objectif du jour, gels de série, badges — migration 20261208120000_engagement).
+   * Séparées exprès : si le schéma n'est pas encore migré, seule la seconde échoue et
+   * les stats de base continuent d'être enregistrées.
    */
-  static async trackReview(params: ReviewStats): Promise<void> {
-    const { userId, response, studyTime = 0 } = params;
+  static async trackReview(params: ReviewStats): Promise<ReviewOutcome> {
+    const { userId, response, studyTime = 0, knewStubbornCard = false, becameMastered = false } = params;
 
     try {
       // Vérifier si l'utilisateur a des stats
@@ -28,83 +74,148 @@ export class StatsTracker {
 
       if (fetchError && fetchError.code !== 'PGRST116') {
         logError('StatsTracker.trackReview/fetch', fetchError);
-        return;
+        return EMPTY_OUTCOME;
       }
 
-      const today = toLocalDateKey(); // Jour local YYYY-MM-DD (pas UTC, cf. utils/date.ts)
+      const now = new Date();
+      const today = toLocalDateKey(now); // Jour local YYYY-MM-DD (pas UTC, cf. utils/date.ts)
+      const base: any = existingStats || {};
+      const lastStudyDate: string | null = base.last_study_date ? String(base.last_study_date).slice(0, 10) : null;
 
-      if (!existingStats) {
-        // Créer les stats si elles n'existent pas
-        const { error: insertError } = await supabase
-          .from('user_stats')
-          .insert({
-            user_id: userId,
-            total_reviews: 1,
-            correct_reviews: response !== 'hard' ? 1 : 0,
-            hard_reviews: response === 'hard' ? 1 : 0,
-            medium_reviews: response === 'medium' ? 1 : 0,
-            easy_reviews: response === 'easy' ? 1 : 0,
-            total_study_time: studyTime,
-            current_streak: 1,
-            longest_streak: 1,
-            current_answer_streak: response !== 'hard' ? 1 : 0,
-            best_answer_streak: response !== 'hard' ? 1 : 0,
-            last_study_date: today,
-            study_days: [today],
-            updated_at: new Date().toISOString(),
-          });
-
-        if (insertError) {
-          logError('StatsTracker.trackReview/insert', insertError);
-        }
-        return;
-      }
-
-      // Calculer la nouvelle streak (même jour : inchangée, lendemain : +1, sinon 1)
-      const newStreak = nextDayStreak(existingStats.last_study_date, existingStats.current_streak, today);
-      let newLongestStreak = existingStats.longest_streak || 0;
-
-      // Mettre à jour le longest streak si nécessaire
-      if (newStreak > newLongestStreak) {
-        newLongestStreak = newStreak;
-      }
+      // Série de jours : lendemain +1, jours manqués couverts par les gels s'il y en a assez
+      const streakUpdate = updateStreakOnStudy(lastStudyDate, base.current_streak, base.streak_freezes, today);
+      const newLongestStreak = Math.max(base.longest_streak || 0, streakUpdate.streak);
 
       // Streak de réussites d'affilée : "je savais" (medium, ou easy de l'ancien
       // système à 3 boutons) l'incrémente, "à revoir" (hard) la remet à zéro
-      const newAnswerStreak = response === 'hard' ? 0 : (existingStats.current_answer_streak || 0) + 1;
-      const newBestAnswerStreak = Math.max(existingStats.best_answer_streak || 0, newAnswerStreak);
+      const newAnswerStreak = response === 'hard' ? 0 : (base.current_answer_streak || 0) + 1;
+      const newBestAnswerStreak = Math.max(base.best_answer_streak || 0, newAnswerStreak);
 
-      // Mettre à jour l'array des jours d'étude
-      const studyDays = existingStats.study_days || [];
+      // Jours d'étude (heatmap)
+      const studyDays: string[] = [...(base.study_days || [])];
       if (!studyDays.includes(today)) {
         studyDays.push(today);
       }
 
-      // Mettre à jour les stats
-      const { error: updateError } = await supabase
+      const totalReviews = (base.total_reviews || 0) + 1;
+      const coreStats = {
+        total_reviews: totalReviews,
+        correct_reviews: (base.correct_reviews || 0) + (response !== 'hard' ? 1 : 0),
+        hard_reviews: (base.hard_reviews || 0) + (response === 'hard' ? 1 : 0),
+        medium_reviews: (base.medium_reviews || 0) + (response === 'medium' ? 1 : 0),
+        easy_reviews: (base.easy_reviews || 0) + (response === 'easy' ? 1 : 0),
+        total_study_time: (base.total_study_time || 0) + studyTime,
+        current_streak: streakUpdate.streak,
+        longest_streak: newLongestStreak,
+        current_answer_streak: newAnswerStreak,
+        best_answer_streak: newBestAnswerStreak,
+        last_study_date: today,
+        study_days: studyDays,
+        updated_at: now.toISOString(),
+      };
+
+      const { error: coreError } = existingStats
+        ? await supabase.from('user_stats').update(coreStats).eq('user_id', userId)
+        : await supabase.from('user_stats').insert({ user_id: userId, ...coreStats });
+      if (coreError) {
+        logError('StatsTracker.trackReview/core', coreError);
+        return EMPTY_OUTCOME;
+      }
+
+      // ---- Engagement : objectif du jour, gels, badges ----
+      const dailyCounts = addDailyCount(base.daily_counts, today);
+      const goal = base.daily_goal || DEFAULT_DAILY_GOAL;
+      const context: AchievementContext = {
+        ...emptyAchievementContext(now),
+        isReview: true,
+        totalReviews,
+        streak: streakUpdate.streak,
+        answerStreak: newAnswerStreak,
+        masteredCards: (base.cards_mastered || 0) + (becameMastered ? 1 : 0),
+        goalDaysReached: goalDaysReached(dailyCounts, goal),
+        reviewsToday: dailyCounts[today],
+        daysSinceLastStudy: lastStudyDate ? daysBetweenKeys(lastStudyDate, today) : null,
+        freezeUsed: streakUpdate.frozenDays.length > 0,
+        knewStubbornCard,
+      };
+      const unlocked = newlyUnlocked(context, base.achievements);
+      const achievements: UnlockedAchievements = { ...(base.achievements || {}) };
+      for (const achievement of unlocked) achievements[achievement.id] = now.toISOString();
+
+      const { error: engagementError } = await supabase
         .from('user_stats')
         .update({
-          total_reviews: (existingStats.total_reviews || 0) + 1,
-          correct_reviews: (existingStats.correct_reviews || 0) + (response !== 'hard' ? 1 : 0),
-          hard_reviews: (existingStats.hard_reviews || 0) + (response === 'hard' ? 1 : 0),
-          medium_reviews: (existingStats.medium_reviews || 0) + (response === 'medium' ? 1 : 0),
-          easy_reviews: (existingStats.easy_reviews || 0) + (response === 'easy' ? 1 : 0),
-          total_study_time: (existingStats.total_study_time || 0) + studyTime,
-          current_streak: newStreak,
-          longest_streak: newLongestStreak,
-          current_answer_streak: newAnswerStreak,
-          best_answer_streak: newBestAnswerStreak,
-          last_study_date: today,
-          study_days: studyDays,
-          updated_at: new Date().toISOString(),
+          daily_counts: dailyCounts,
+          streak_freezes: streakUpdate.freezes,
+          frozen_days: [...(base.frozen_days || []), ...streakUpdate.frozenDays].slice(-60),
+          achievements,
         })
         .eq('user_id', userId);
-
-      if (updateError) {
-        logError('StatsTracker.trackReview/update', updateError);
+      if (engagementError) {
+        // Schéma pas encore migré : rien d'annoncé qui ne serait pas enregistré
+        logError('StatsTracker.trackReview/engagement', engagementError);
+        return { ...EMPTY_OUTCOME, streak: streakUpdate.streak };
       }
+
+      return {
+        unlocked,
+        frozenDays: streakUpdate.frozenDays,
+        earnedFreeze: streakUpdate.earnedFreeze,
+        streak: streakUpdate.streak,
+      };
     } catch (error) {
       logError('StatsTracker.trackReview', error);
+      return EMPTY_OUTCOME;
+    }
+  }
+
+  /** Objectif du jour, série et badges, pour l'accueil et le profil. */
+  static async getEngagement(userId: string): Promise<Engagement> {
+    const stats = await StatsTracker.getUserStats(userId);
+    if (!stats) return EMPTY_ENGAGEMENT;
+    const today = toLocalDateKey();
+    const lastStudyDate = stats.last_study_date ? String(stats.last_study_date).slice(0, 10) : null;
+    return {
+      dailyGoal: stats.daily_goal || DEFAULT_DAILY_GOAL,
+      todayCount: stats.daily_counts?.[today] || 0,
+      streak: effectiveStreak(lastStudyDate, stats.current_streak, stats.streak_freezes, today),
+      studiedToday: lastStudyDate === today,
+      freezes: stats.streak_freezes || 0,
+      achievements: stats.achievements || {},
+    };
+  }
+
+  static async setDailyGoal(userId: string, goal: number): Promise<boolean> {
+    const { error } = await supabase.from('user_stats').update({ daily_goal: goal }).eq('user_id', userId);
+    if (error) {
+      logError('StatsTracker.setDailyGoal', error);
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * Vérifie les badges qui ne dépendent pas d'une réponse précise (fin de session,
+   * collections, cartes maîtrisées) et enregistre ceux qui viennent d'être obtenus.
+   */
+  static async checkAchievements(userId: string, partial: Partial<AchievementContext>): Promise<Achievement[]> {
+    try {
+      const stats = await StatsTracker.getUserStats(userId);
+      if (!stats) return [];
+      const now = new Date();
+      const unlocked = newlyUnlocked({ ...emptyAchievementContext(now), ...partial }, stats.achievements);
+      if (unlocked.length === 0) return [];
+      const achievements: UnlockedAchievements = { ...(stats.achievements || {}) };
+      for (const achievement of unlocked) achievements[achievement.id] = now.toISOString();
+      const { error } = await supabase.from('user_stats').update({ achievements }).eq('user_id', userId);
+      if (error) {
+        logError('StatsTracker.checkAchievements', error);
+        return [];
+      }
+      return unlocked;
+    } catch (error) {
+      logError('StatsTracker.checkAchievements', error);
+      return [];
     }
   }
 

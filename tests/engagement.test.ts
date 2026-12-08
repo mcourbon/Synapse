@@ -1,0 +1,106 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  addDailyCount, goalDaysReached, shiftDayKey, updateStreakOnStudy, effectiveStreak,
+  masteryLevelUp, masteryBreakdown, reviewForecast, MAX_STREAK_FREEZES,
+} from '../utils/engagement.ts';
+import { ACHIEVEMENTS, newlyUnlocked, emptyAchievementContext } from '../utils/achievements.ts';
+
+test('compteur du jour : incrémente et oublie les vieux jours', () => {
+  const counts = addDailyCount({ '2026-01-01': 5, '2026-12-07': 3 }, '2026-12-08');
+  assert.deepEqual(counts, { '2026-12-07': 3, '2026-12-08': 1 });
+  assert.equal(addDailyCount(counts, '2026-12-08', 2)['2026-12-08'], 3);
+  assert.equal(goalDaysReached({ a: 20, b: 19, c: 25 }, 20), 2);
+});
+
+test('décalage de jour local, y compris fin de mois et d\'année', () => {
+  assert.equal(shiftDayKey('2026-12-31', 1), '2027-01-01');
+  assert.equal(shiftDayKey('2026-03-01', -1), '2026-02-28');
+});
+
+test('série : lendemain +1, même jour inchangée, première fois 1', () => {
+  assert.equal(updateStreakOnStudy('2026-12-07', 4, 0, '2026-12-08').streak, 5);
+  assert.equal(updateStreakOnStudy('2026-12-08', 4, 0, '2026-12-08').streak, 4);
+  assert.equal(updateStreakOnStudy(null, 0, 0, '2026-12-08').streak, 1);
+});
+
+test('série : un jour manqué couvert par un gel', () => {
+  const r = updateStreakOnStudy('2026-12-06', 4, 1, '2026-12-08');
+  assert.equal(r.streak, 5);
+  assert.equal(r.freezes, 0);
+  assert.deepEqual(r.frozenDays, ['2026-12-07']);
+});
+
+test('série : pas assez de gels, elle repart à 1 et les gels sont gardés', () => {
+  const r = updateStreakOnStudy('2026-12-04', 10, 2, '2026-12-08'); // 3 jours manqués
+  assert.equal(r.streak, 1);
+  assert.equal(r.freezes, 2);
+  assert.deepEqual(r.frozenDays, []);
+});
+
+test('un gel gagné tous les 7 jours, dans la limite de la réserve', () => {
+  const r = updateStreakOnStudy('2026-12-07', 6, 0, '2026-12-08');
+  assert.equal(r.streak, 7);
+  assert.equal(r.earnedFreeze, true);
+  assert.equal(r.freezes, 1);
+  const full = updateStreakOnStudy('2026-12-07', 13, MAX_STREAK_FREEZES, '2026-12-08');
+  assert.equal(full.earnedFreeze, false);
+  assert.equal(full.freezes, MAX_STREAK_FREEZES);
+  // Même jour : pas de second gel pour le même palier
+  assert.equal(updateStreakOnStudy('2026-12-08', 7, 0, '2026-12-08').earnedFreeze, false);
+});
+
+test('série affichée : valable jusqu\'à minuit le lendemain, ou tant que les gels couvrent', () => {
+  assert.equal(effectiveStreak('2026-12-07', 5, 0, '2026-12-08'), 5);
+  assert.equal(effectiveStreak('2026-12-06', 5, 0, '2026-12-08'), 0);
+  assert.equal(effectiveStreak('2026-12-06', 5, 1, '2026-12-08'), 5);
+  assert.equal(effectiveStreak(null, 5, 1, '2026-12-08'), 0);
+});
+
+test('paliers de maîtrise : seuls les vrais progrès comptent', () => {
+  assert.equal(masteryLevelUp('nouveau', 'apprentissage'), null);
+  assert.equal(masteryLevelUp('apprentissage', 'consolidation'), 'consolidation');
+  assert.equal(masteryLevelUp('révision', 'maîtrisé'), 'maîtrisé');
+  assert.equal(masteryLevelUp('maîtrisé', 'maîtrisé'), null);
+  assert.equal(masteryLevelUp('apprentissage', 'difficile'), null);
+});
+
+test('progression d\'une collection', () => {
+  const b = masteryBreakdown([
+    { stability: null, difficulty: null },
+    { stability: 3, difficulty: 5 },
+    { stability: 10, difficulty: 5 },
+    { stability: 30, difficulty: 4 },
+  ]);
+  assert.deepEqual(b, { total: 4, mastered: 1, solid: 1, learning: 1, fresh: 1, masteredPercent: 25 });
+  assert.equal(masteryBreakdown([]).masteredPercent, 0);
+});
+
+test('prévision : cartes de demain et prochaine date', () => {
+  const now = new Date(2026, 11, 8, 15, 0);
+  const f = reviewForecast([
+    new Date(2026, 11, 8, 10).toISOString(), // déjà due
+    new Date(2026, 11, 9, 9).toISOString(),
+    new Date(2026, 11, 9, 20).toISOString(),
+    new Date(2026, 11, 12).toISOString(),
+    null,
+  ], now);
+  assert.equal(f.tomorrow, 2);
+  assert.equal(f.next?.getDate(), 9);
+});
+
+test('badges : uniques, débloqués une seule fois', () => {
+  const ids = ACHIEVEMENTS.map(a => a.id);
+  assert.equal(new Set(ids).size, ids.length);
+  const ctx = { ...emptyAchievementContext(new Date(2026, 11, 8, 14)), totalReviews: 1, streak: 3 };
+  assert.deepEqual(newlyUnlocked(ctx, {}).map(a => a.id), ['premiere_revision', 'serie_3']);
+  assert.deepEqual(newlyUnlocked(ctx, { premiere_revision: 'x' }).map(a => a.id), ['serie_3']);
+});
+
+test('badges secrets liés à l\'heure et à la date', () => {
+  const review = (now: Date) => ({ ...emptyAchievementContext(now), isReview: true });
+  assert.deepEqual(newlyUnlocked(review(new Date(2026, 5, 1, 2)), {}).map(a => a.id), ['oiseau_de_nuit']);
+  assert.deepEqual(newlyUnlocked(review(new Date(2026, 11, 25, 14)), {}).map(a => a.id), ['joyeux_noel']);
+  // Ouvrir l'app à 2 h du matin sans réviser ne débloque rien
+  assert.deepEqual(newlyUnlocked(emptyAchievementContext(new Date(2026, 5, 1, 2)), {}), []);
+});

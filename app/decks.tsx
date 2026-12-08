@@ -13,6 +13,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
 import { useTheme } from '../contexts/ThemeContext';
+import { masteryBreakdown, MasteryBreakdown } from '../utils/engagement';
+import { MASTERY_COLORS } from '../utils/cardMastery';
 
 // Couleurs hardcodées — module level (iOS safe, jamais dans StyleSheet inside component)
 const staticStyles = StyleSheet.create({
@@ -36,10 +38,37 @@ const staticStyles = StyleSheet.create({
   saveButtonDisabledDark: { backgroundColor: '#404040' },
   saveButtonTextDisabledLight: { color: '#999' },
   saveButtonTextDisabledDark: { color: '#888' },
+  // Barre de progression d'une collection : maîtrisées, bien parties, en apprentissage
+  progressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 4,
+    marginBottom: 4,
+  },
+  progressTrack: {
+    flex: 1,
+    height: 6,
+    borderRadius: 3,
+    overflow: 'hidden',
+    flexDirection: 'row',
+  },
+  progressMastered: { backgroundColor: MASTERY_COLORS['maîtrisé'] },
+  progressSolid: { backgroundColor: MASTERY_COLORS['consolidation'] },
+  progressLearning: { backgroundColor: MASTERY_COLORS['apprentissage'] },
+  progressLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: MASTERY_COLORS['maîtrisé'],
+    minWidth: 76,
+    textAlign: 'right',
+  },
 });
 
 export default function Decks() {
   const [decks, setDecks] = useState<Deck[]>([]);
+  // Progression (maîtrise des cartes) de chaque collection, par id
+  const [progress, setProgress] = useState<Record<string, MasteryBreakdown>>({});
   const [loading, setLoading] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
   const router = useRouter();
@@ -317,6 +346,7 @@ saveButton: {
         Alert.alert('Erreur', 'Impossible de charger les decks');
       } else {
         setDecks(data || []);
+        fetchProgress();
       }
     } catch (error) {
       // Exception réseau (hors-ligne, timeout) : même retour utilisateur que l'erreur Supabase
@@ -325,6 +355,24 @@ saveButton: {
     } finally {
       setLoading(false);
     }
+  }
+
+  // Niveau de maîtrise des cartes, regroupé par collection (barre sous chaque collection)
+  async function fetchProgress() {
+    if (!user) return;
+    const { data, error } = await supabase
+      .from('cards')
+      .select('deck_id, stability, difficulty, lapses, decks!inner(user_id)')
+      .eq('decks.user_id', user.id);
+    if (error || !data) {
+      if (error) logError('Decks.fetchProgress', error);
+      return;
+    }
+    const byDeck: Record<string, any[]> = {};
+    for (const card of data) (byDeck[card.deck_id] ||= []).push(card);
+    const next: Record<string, MasteryBreakdown> = {};
+    for (const [deckId, cards] of Object.entries(byDeck)) next[deckId] = masteryBreakdown(cards);
+    setProgress(next);
   }
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
@@ -437,6 +485,20 @@ const handleDeleteDeck = async () => {
       <Text style={styles.deckCardCount}>
         {(() => { const count = (item as any).cards?.[0]?.count ?? 0; return `${count} carte${count > 1 ? 's' : ''}`; })()}
       </Text>
+      {progress[item.id]?.total > 0 && (() => {
+        const p = progress[item.id];
+        const width = (n: number) => ({ width: `${(n / p.total) * 100}%` as const });
+        return (
+          <View style={staticStyles.progressRow}>
+            <View style={[staticStyles.progressTrack, { backgroundColor: theme.border }]}>
+              <View style={[staticStyles.progressMastered, width(p.mastered)]} />
+              <View style={[staticStyles.progressSolid, width(p.solid)]} />
+              <View style={[staticStyles.progressLearning, width(p.learning)]} />
+            </View>
+            <Text style={staticStyles.progressLabel}>{p.masteredPercent} % maîtrisé</Text>
+          </View>
+        );
+      })()}
       {item.description && (
         <Text style={styles.deckDescription} numberOfLines={2}>
           {item.description}

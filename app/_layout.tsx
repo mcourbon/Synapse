@@ -122,6 +122,7 @@ function RootLayoutNav() {
       <Stack.Screen name="decks" options={{ headerShown: false }} />
       <Stack.Screen name="profile" options={{ headerShown: false }} />
       <Stack.Screen name="deck/[id]" options={{ headerShown: false }} />
+      <Stack.Screen name="achievements" options={{ headerShown: false }} />
       <Stack.Screen
         name="politique-de-confidentialite"
         options={{ headerShown: false }}
