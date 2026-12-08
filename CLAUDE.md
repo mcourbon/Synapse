@@ -25,7 +25,7 @@ npx expo run:ios
 npx expo run:android
 ```
 
-There is no lint or test command configured. TypeScript is checked implicitly via Expo's Metro bundler with strict mode enabled.
+`npm test` runs the unit tests in `tests/` (Node's built-in `node:test` with type stripping, no dependency; tests import `../utils/x.ts` with the extension, hence `allowImportingTsExtensions`). Only pure modules are covered: `utils/fsrs.ts`, `utils/date.ts`, `utils/fiche.ts`. No lint. `npx tsc --noEmit` type-checks the whole project.
 
 ## Environment Variables
 
@@ -121,7 +121,13 @@ Its `front` holds one piece of info per line, the first line being the title (sh
 the home tinycard and in lists via `cardTitle`). In review each tap reveals the next
 line (active recall); answers unlock once all lines are shown. Up to 1000 chars vs 300
 for a regular card. Type is picked with `components/CardTypeToggle.tsx` in the add and
-edit modals.
+edit modals (`components/EditCardModal.tsx`, opened from the deck screen).
+
+Notes import (Profil > Importer des cartes ou des notes, `components/ImportCsvModal.tsx`):
+pasted text is split by `splitNotesIntoFiches()` without any AI: one fiche per block
+separated by a blank line (a `#` heading also starts a block), first line = title,
+bullets stripped, one-line blocks skipped, fiches over 1000 chars split with a
+"(suite)" title.
 
 Native root background is synced to theme via expo-system-ui in ThemeContext, fixing
 an earlier, separate white-flash issue on screen transitions elsewhere in the app —
@@ -145,7 +151,7 @@ instead of the login screen.
 
 ### Spaced Repetition (`utils/fsrs.ts`)
 
-FSRS (Free Spaced Repetition Scheduler), FSRS-4.5 default weights. Responses `hard` / `medium` / `easy` map to FSRS grades Again(1)/Good(3)/Easy(4); the app now only sends `hard` and `medium` (see "Answering" above). Models memory via `stability` (days until recall probability decays to 90%) and `difficulty` (1–10). `hard` doesn't apply the computed long-term interval — it sets `next_review` ~5 minutes later, same as the old system. Includes ±5% fuzz factor to prevent review clustering.
+FSRS (Free Spaced Repetition Scheduler), FSRS-4.5 default weights. Responses `hard` / `medium` / `easy` map to FSRS grades Again(1)/Good(3)/Easy(4); the app now only sends `hard` and `medium` (see "Answering" above). Models memory via `stability` (days until recall probability decays to 90%) and `difficulty` (1–10). `hard` doesn't apply the computed long-term interval — it sets `next_review` ~5 minutes later, same as the old system. It only counts a lapse when the card was already known (`interval` ≥ 1 day), as in FSRS/Anki: failing a card while learning it, or again in the same session, adds none. Includes ±5% fuzz factor to prevent review clustering.
 
 Key card fields: `stability`, `difficulty` (both nullable — new/unreviewed cards), `interval` (days), `lapses`, `next_review`. `repetitions` is a UI-only "win streak" counter (increments on success, resets on `hard`), not consumed by the scheduling algorithm itself.
 

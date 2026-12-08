@@ -1,26 +1,25 @@
-import { View, Text, StyleSheet, FlatList, Pressable, Modal, TextInput, ScrollView, Animated, BackHandler, Platform, useWindowDimensions } from 'react-native';
+import { View, Text, StyleSheet, FlatList, Pressable, Modal, ScrollView, Animated, BackHandler, Platform, useWindowDimensions } from 'react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { supabase } from '../../lib/supabase';
-import { logError } from '../../lib/logger';
 import { Card, Deck } from '../../types/database';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import AddCardModal from '../../components/AddCardModal';
+import EditCardModal from '../../components/EditCardModal';
 import ConfirmModal from '../../components/ConfirmModal';
 import Toast from '../../components/Toast';
 import CardStatsModal from '../../components/CardStatsModal';
 import { getCardMastery, difficultyToEasePercent } from '../../utils/fsrs';
 import { MASTERY_COLORS, MASTERY_LABELS, formatNextReview } from '../../utils/cardMastery';
-import { isFiche, ficheSteps, cardTitle, CARD_TEXT_MAX_LENGTH, FICHE_MAX_LENGTH } from '../../utils/fiche';
+import { isFiche, ficheSteps, cardTitle } from '../../utils/fiche';
 import ProfessionalProgressCircle from '../../components/ProfessionalProgressCircle';
 import AnimatedSuccessIcon from '../../components/AnimatedSuccessIcon';
 import StreakFlame from '../../components/StreakFlame';
 import SwipeableCard, { useCardSwipe, CardSwipe, SwipeDirection } from '../../components/SwipeableCard';
 import AnswerButtons from '../../components/AnswerButtons';
-import CardTypeToggle from '../../components/CardTypeToggle';
 import UndoButton from '../../components/UndoButton';
 import SessionSummary, { SessionResults, startSummaryAnimation } from '../../components/SessionSummary';
 
@@ -38,15 +37,6 @@ const staticStyles = StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
   },
-  saveButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  saveButtonDisabledLight: { backgroundColor: '#666666' },
-  saveButtonDisabledDark: { backgroundColor: '#404040' },
-  saveButtonTextDisabledLight: { color: '#f5f5f5' },
-  saveButtonTextDisabledDark: { color: '#888888' },
   endSessionOverlayLight: { backgroundColor: 'rgba(0, 0, 0, 0.6)' },
   endSessionOverlayDark: { backgroundColor: 'rgba(0, 0, 0, 0.8)' },
   continueButtonText: {
@@ -69,24 +59,16 @@ export default function DeckDetail() {
   const [loading, setLoading] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showDeleteCardConfirm, setShowDeleteCardConfirm] = useState(false);
-  const [showEditCardModal, setShowEditCardModal] = useState(false);
+  // Carte ouverte dans le modal "Modifier la carte" (null = fermé)
+  const [cardToEdit, setCardToEdit] = useState<Card | null>(null);
   const [showErrorModal, setShowErrorModal] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [selectedCard, setSelectedCard] = useState<Card | null>(null);
-  const [front, setFront] = useState('');
-  const [back, setBack] = useState('');
-  const [categories, setCategories] = useState<string[]>([]);
-  const [currentCategoryInput, setCurrentCategoryInput] = useState(''); // Remplace newCategory
-  const [editingCard, setEditingCard] = useState(false);
   const [deletingCard, setDeletingCard] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [toast, setToast] = useState({ visible: false, message: '', type: 'success' as 'success' | 'error' });
   const [showCardStatsModal, setShowCardStatsModal] = useState(false);
   const [selectedCardForStats, setSelectedCardForStats] = useState<Card | null>(null);
-
-  // Nouveaux états pour le système de tags avancé
-  const [existingCategories, setExistingCategories] = useState<string[]>([]);
-  const [filteredCategories, setFilteredCategories] = useState<string[]>([]);
 
   // ---- Mode liste <-> entraînement ----
   // Anciennement une vraie navigation vers /card/[id] (push par défaut, jamais
@@ -119,9 +101,6 @@ export default function DeckDetail() {
   const answeringRef = useRef(false);
   const swipeRef = useRef<CardSwipe | null>(null);
   const ficheScrollRef = useRef<ScrollView>(null);
-
-  // Type de la carte en cours d'édition (modal "Modifier la carte")
-  const [editIsFiche, setEditIsFiche] = useState(false);
 
   // Animations (mode entraînement)
   const fadeAnimation = useRef(new Animated.Value(0)).current;
@@ -369,182 +348,7 @@ titleUnderline: {
     textAlign: 'center',
     lineHeight: 22,
   },
-  modalContainer: {
-    flex: 1,
-    backgroundColor: theme.background,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 15,
-    width: '100%',
-    maxWidth: 500,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.border,
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: theme.text,
-  },
-  cancelButton: {
-    fontSize: 16,
-    color: theme.primary,
-  },
-  saveButton: {
-    backgroundColor: theme.primary,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 8,
-  },
-  modalContent: {
-    flex: 1,
-    padding: 20,
-    width: '100%',
-    maxWidth: 500,
-  },
-  inputGroup: {
-    marginBottom: 20,
-  },
-  label: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: theme.text,
-    marginBottom: 8,
-  },
-  textInput: {
-    backgroundColor: theme.surface,
-    borderWidth: 2,
-    borderColor: theme.primary,
-    borderRadius: 12,
-    padding: 15,
-    fontSize: 16,
-    color: theme.text,
-    minHeight: 100,
-  },
-  categoriesDisplay: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 10,
-  },
-  categoryChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: `${theme.primary}20`,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    gap: 6,
-  },
-  categoryChipText: {
-    fontSize: 14,
-    color: theme.primary,
-    fontWeight: '500',
-  },
-  categoryInputContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  categoryInput: {
-    flex: 1,
-    minHeight: 50,
-    marginBottom: 0,
-  },
-  addCategoryButton: {
-  width: 50,
-  height: 50,
-  borderRadius: 25,
-  justifyContent: 'center',
-  alignItems: 'center',
-},
-addCategoryButtonActive: {
-  backgroundColor: theme.primary,
-},
-addCategoryButtonInactive: {
-  backgroundColor: `${theme.primary}20`,
-},
-  characterCount: {
-    fontSize: 12,
-    color: theme.textSecondary,
-    textAlign: 'right',
-    marginTop: 4,
-  },
-  characterCountWarning: {
-    color: theme.warning,
-  },
-  characterCountError: {
-    color: theme.error,
-    fontWeight: '600',
-  },
   // Nouveaux styles pour les catégories populaires
-  popularCategories: {
-    marginTop: 15,
-  },
-  popularTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: theme.textSecondary,
-    marginBottom: 8,
-  },
-  categoryTags: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    paddingHorizontal: 2,
-  },
-  categoryTag: {
-    backgroundColor: theme.surface,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: theme.border,
-  },
-  categoryTagText: {
-    fontSize: 14,
-    color: theme.text,
-    fontWeight: '500',
-  },
-  previewSection: {
-    marginTop: 20,
-  },
-  previewTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: theme.text,
-    marginBottom: 15,
-  },
-  previewCards: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  previewCard: {
-    flex: 1,
-    backgroundColor: theme.surface,
-    padding: 15,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: theme.border,
-    minHeight: 120,
-  },
-  previewLabel: {
-    fontSize: 12,
-    fontWeight: 'bold',
-    color: theme.textSecondary,
-    marginBottom: 8,
-    textTransform: 'uppercase',
-  },
-  previewText: {
-    fontSize: 14,
-    color: theme.text,
-    lineHeight: 20,
-  },
   optionsButtonEditMode: {
     backgroundColor: theme.primary,
   },
@@ -824,63 +628,6 @@ addCategoryButtonInactive: {
   },
 });
 
-  // Charger les catégories existantes quand on ouvre le modal d'édition
-  useEffect(() => {
-    if (showEditCardModal && id) {
-      fetchExistingCategories(id);
-    }
-  }, [showEditCardModal, id]);
-
-  // Filtrer les catégories selon la saisie
-  useEffect(() => {
-    if (currentCategoryInput.trim() === '') {
-      // Si pas de saisie, afficher les catégories récentes (exclure celles déjà sélectionnées)
-      setFilteredCategories(existingCategories.filter(cat => !categories.includes(cat)));
-    } else {
-      // Si saisie, filtrer selon le texte
-      const filtered = existingCategories.filter(cat =>
-        cat.toLowerCase().includes(currentCategoryInput.toLowerCase()) &&
-        !categories.includes(cat)
-      );
-      setFilteredCategories(filtered);
-    }
-  }, [currentCategoryInput, existingCategories, categories]);
-
-  const fetchExistingCategories = async (deckId: string) => {
-    if (!deckId || !user) return;
-
-    try {
-      const { data, error } = await supabase
-        .from('cards')
-        .select('categories')
-        .eq('deck_id', deckId)
-        .not('categories', 'is', null);
-
-      if (error) throw error;
-
-      const allCategories = data
-        .filter(item => item.categories && Array.isArray(item.categories))
-        .flatMap(item => item.categories)
-        .filter(Boolean);
-
-      // Compter les occurrences et trier par fréquence puis par ordre alphabétique
-      const categoryCount = allCategories.reduce((acc, cat) => {
-        acc[cat] = (acc[cat] || 0) + 1;
-        return acc;
-      }, {} as Record<string, number>);
-
-      const uniqueCategories = Object.keys(categoryCount).sort((a, b) => {
-        // Tri par fréquence décroissante, puis par ordre alphabétique
-        const countDiff = categoryCount[b] - categoryCount[a];
-        return countDiff !== 0 ? countDiff : a.localeCompare(b);
-      });
-
-      setExistingCategories(uniqueCategories);
-    } catch (error) {
-      logError('DeckDetail.fetchExistingCategories', error);
-    }
-  };
-
   // Fonction pour afficher un toast
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     setToast({ visible: true, message, type });
@@ -890,62 +637,6 @@ addCategoryButtonInactive: {
   const showError = (message: string) => {
     setErrorMessage(message);
     setShowErrorModal(true);
-  };
-
-  // Fonction pour ajouter une catégorie (mise à jour)
-  const addCategory = () => {
-    if (!currentCategoryInput.trim()) return;
-
-    const trimmedCategory = currentCategoryInput.trim();
-
-    // Vérifier la longueur (12 caractères max)
-    if (trimmedCategory.length > 12) {
-      showError('Les catégories sont limitées à 12 caractères');
-      return;
-    }
-
-    // Vérifier si la catégorie n'existe pas déjà et qu'on ne dépasse pas 3 catégories
-    if (!categories.includes(trimmedCategory) && categories.length < 3) {
-      setCategories([...categories, trimmedCategory]);
-      setCurrentCategoryInput('');
-    } else if (categories.includes(trimmedCategory)) {
-      showError('Cette catégorie existe déjà');
-    }
-  };
-
-  // Fonction pour gérer la saisie de nouvelle catégorie avec limitation
-  const handleCategoryInputChange = (text: string) => {
-    if (text.length <= 12) {
-      setCurrentCategoryInput(text);
-    }
-  };
-
-  // Fonction pour supprimer une catégorie
-  const removeCategory = (categoryToRemove: string) => {
-    setCategories(categories.filter(cat => cat !== categoryToRemove));
-  };
-
-  // Fonction pour gérer la soumission de l'input catégorie
-  const handleCategoryInputSubmit = () => {
-    if (currentCategoryInput.trim()) {
-      addCategory();
-    }
-  };
-
-  // Fonction pour sélectionner une catégorie depuis les suggestions
-  const selectCategory = (selectedCategory: string) => {
-    if (!categories.includes(selectedCategory) && categories.length < 3) {
-      setCategories([...categories, selectedCategory]);
-      setCurrentCategoryInput('');
-    }
-  };
-
-  // Fonction pour obtenir le titre des catégories
-  const getCategoryTitle = () => {
-    if (currentCategoryInput.trim() !== '') {
-      return filteredCategories.length > 0 ? 'Correspondances :' : 'Aucune correspondance';
-    }
-    return 'Catégories récentes :';
   };
 
   useEffect(() => {
@@ -1332,52 +1023,6 @@ addCategoryButtonInactive: {
     }).start();
   };
 
-  const editFrontMaxLength = editIsFiche ? FICHE_MAX_LENGTH : CARD_TEXT_MAX_LENGTH;
-  const canSaveEdit = !!front.trim() && front.length <= editFrontMaxLength && (editIsFiche || !!back.trim());
-
-  const handleEditCard = async () => {
-    if (!canSaveEdit) {
-      showError(editIsFiche ? 'Veuillez remplir la fiche' : 'Veuillez remplir le recto et le verso');
-      return;
-    }
-
-    if (!selectedCard) {
-      showError('Aucune carte sélectionnée');
-      return;
-    }
-
-    setEditingCard(true);
-
-    try {
-      const { error } = await supabase
-        .from('cards')
-        .update({
-          front: front.trim(),
-          back: editIsFiche ? '' : back.trim(),
-          categories: categories.length > 0 ? categories : null,
-        })
-        .eq('id', selectedCard.id);
-
-      if (error) {
-        throw error;
-      }
-
-      setFront('');
-      setBack('');
-      setCategories([]);
-      setCurrentCategoryInput('');
-      setSelectedCard(null);
-      setShowEditCardModal(false);
-
-      showToast('Carte modifiée avec succès !', 'success');
-      fetchDeckAndCards();
-    } catch (error: any) {
-      showError(error.message || 'Impossible de modifier la carte');
-    } finally {
-      setEditingCard(false);
-    }
-  };
-
   const handleDeleteCard = async () => {
     if (!selectedCard) {
       showError('Aucune carte sélectionnée');
@@ -1410,31 +1055,12 @@ addCategoryButtonInactive: {
 
 
   const openEditCardModal = (card: Card) => {
-    setSelectedCard(card);
-    setFront(card.front);
-    setBack(card.back);
-    setEditIsFiche(isFiche(card));
-    setCategories(card.categories || []);
-    setCurrentCategoryInput('');
-    setShowEditCardModal(true);
+    setCardToEdit(card);
   };
 
   const openDeleteCardConfirm = (card: Card) => {
     setSelectedCard(card);
     setShowDeleteCardConfirm(true);
-  };
-
-  const closeModal = () => {
-    setShowAddModal(false);
-    setShowEditCardModal(false);
-    setFront('');
-    setBack('');
-    setEditIsFiche(false);
-    setCategories([]);
-    setCurrentCategoryInput('');
-    setSelectedCard(null);
-    setExistingCategories([]);
-    setFilteredCategories([]);
   };
 
   const renderCard = ({ item }: { item: Card }) => {
@@ -1835,189 +1461,17 @@ addCategoryButtonInactive: {
         deckId={id} // Deck spécifique = pas de sélection
       />
 
-      {/* Modal de modification de carte avec système de tags avancé */}
-<Modal
-  visible={showEditCardModal}
-  animationType="slide"
-  presentationStyle="pageSheet"
-  onRequestClose={closeModal}
-  statusBarTranslucent
-  navigationBarTranslucent
->
-  <SafeAreaView style={styles.modalContainer}>
-    <View style={styles.mainContent}>
-      {/* Header */}
-      <View style={styles.modalHeader}>
-        <Pressable onPress={closeModal}>
-          <Text style={styles.cancelButton}>Annuler</Text>
-        </Pressable>
-        <Text style={styles.modalTitle}>Modifier la carte</Text>
-        <Pressable
-          onPress={() => {
-            if (editingCard || !canSaveEdit) return;
-            handleEditCard();
-          }}
-          style={[styles.saveButton, (editingCard || !canSaveEdit) && (isDark ? staticStyles.saveButtonDisabledDark : staticStyles.saveButtonDisabledLight)]}
-        >
-          <Text style={[staticStyles.saveButtonText, (editingCard || !canSaveEdit) && (isDark ? staticStyles.saveButtonTextDisabledDark : staticStyles.saveButtonTextDisabledLight)]}>
-            {editingCard ? 'Modification...' : 'Modifier'}
-          </Text>
-        </Pressable>
-      </View>
-
-      <ScrollView style={styles.modalContent}>
-        {/* Formulaire */}
-        <View style={styles.inputGroup}>
-          <CardTypeToggle isFiche={editIsFiche} onChange={setEditIsFiche} />
-        </View>
-
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>{editIsFiche ? 'Fiche' : 'Question'}</Text>
-          <TextInput
-            style={[styles.textInput, { outlineWidth: 0, borderColor: theme.primary }, editIsFiche && { minHeight: 160 }]}
-            value={front}
-            onChangeText={setFront}
-            placeholder={editIsFiche
-              ? "Titre sur la 1re ligne, puis une info par ligne.\nEn révision, elles se dévoilent une à une."
-              : "Tapez votre question..."}
-            placeholderTextColor={theme.textMuted}
-            multiline
-            numberOfLines={editIsFiche ? 8 : 4}
-            textAlignVertical="top"
-            maxLength={editFrontMaxLength}
-          />
-          <Text style={{ fontSize: 12, color: front.length >= editFrontMaxLength ? '#EF4444' : front.length > editFrontMaxLength * 0.9 ? '#F59E0B' : theme.textSecondary, textAlign: 'right', marginTop: 4 }}>
-            {front.length}/{editFrontMaxLength}
-          </Text>
-        </View>
-
-        {!editIsFiche && (
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>Réponse</Text>
-          <TextInput
-            style={[styles.textInput, { outlineWidth: 0, borderColor: theme.primary }]}
-            value={back}
-            onChangeText={setBack}
-            placeholder="Tapez votre réponse..."
-            placeholderTextColor={theme.textMuted}
-            multiline
-            numberOfLines={4}
-            textAlignVertical="top"
-            maxLength={300}
-          />
-          <Text style={{ fontSize: 12, color: back.length >= 300 ? '#EF4444' : back.length > 270 ? '#F59E0B' : theme.textSecondary, textAlign: 'right', marginTop: 4 }}>
-            {back.length}/300
-          </Text>
-        </View>
-        )}
-
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>
-            Catégories ({categories.length}/3) - max 12 caractères
-          </Text>
-
-          {/* Affichage des catégories sélectionnées */}
-          {categories.length > 0 && (
-            <View style={styles.categoriesDisplay}>
-              {categories.map((category, index) => (
-                <View key={index} style={styles.categoryChip}>
-                  <Text style={styles.categoryChipText}>{category}</Text>
-                  <Pressable onPress={() => removeCategory(category)}>
-                    <Ionicons name="close" size={16} color="#666" />
-                  </Pressable>
-                </View>
-              ))}
-            </View>
-          )}
-
-          {/* Input pour nouvelle catégorie (si moins de 3) */}
-          {categories.length < 3 && (
-            <View style={styles.categoryInputContainer}>
-              <TextInput
-                style={[styles.textInput, styles.categoryInput, { outlineWidth: 0, borderColor: theme.primary }]}
-                value={currentCategoryInput}
-                onChangeText={handleCategoryInputChange}
-                placeholder="Ajouter une catégorie..."
-                placeholderTextColor={theme.textMuted}
-                returnKeyType="done"
-                autoCapitalize="words"
-                onSubmitEditing={handleCategoryInputSubmit}
-                underlineColorAndroid="transparent"
-                selectionColor="#007AFF"
-              />
-              <Pressable
-                style={[
-                  styles.addCategoryButton,
-                  currentCategoryInput.trim() ? styles.addCategoryButtonActive : styles.addCategoryButtonInactive
-                ]}
-                onPress={handleCategoryInputSubmit}
-                disabled={!currentCategoryInput.trim()}
-              >
-                <Ionicons
-                  name="add"
-                  size={20}
-                  color={currentCategoryInput.trim() ? "#fff" : theme.primary}
-                />
-              </Pressable>
-            </View>
-          )}
-
-          {/* Indicateur de caractères restants */}
-          {categories.length < 3 && currentCategoryInput.length > 0 && (
-            <Text style={[
-              styles.characterCount,
-              currentCategoryInput.length > 10 && styles.characterCountWarning,
-              currentCategoryInput.length === 12 && styles.characterCountError
-            ]}>
-              {currentCategoryInput.length}/12 caractères
-            </Text>
-          )}
-
-          {/* Catégories avec suggestions fusionnées */}
-          {existingCategories.length > 0 && categories.length < 3 && filteredCategories.length > 0 && (
-            <View style={styles.popularCategories}>
-              <Text style={styles.popularTitle}>{getCategoryTitle()}</Text>
-              <View style={styles.categoryTags}>
-                {filteredCategories.slice(0, 8).map((cat) => (
-                  <Pressable
-                    key={cat}
-                    style={styles.categoryTag}
-                    onPress={() => selectCategory(cat)}
-                  >
-                    <Text style={styles.categoryTagText}>{cat}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-          )}
-        </View>
-
-        {/* Aperçu */}
-        {(front || back) && (
-          <View style={styles.previewSection}>
-            <Text style={styles.previewTitle}>Aperçu</Text>
-            <View style={styles.previewCards}>
-              <View style={styles.previewCard}>
-                <Text style={styles.previewLabel}>{editIsFiche ? 'Fiche' : 'Recto'}</Text>
-                <Text style={styles.previewText}>
-                  {front || 'Votre question...'}
-                </Text>
-              </View>
-              {!editIsFiche && (
-              <View style={styles.previewCard}>
-                <Text style={styles.previewLabel}>Verso</Text>
-                <Text style={styles.previewText}>
-                  {back || 'Votre réponse...'}
-                </Text>
-              </View>
-              )}
-            </View>
-          </View>
-        )}
-      </ScrollView>
-    </View>
-  </SafeAreaView>
-</Modal>
+      {/* Modal de modification de carte */}
+      <EditCardModal
+        card={cardToEdit}
+        deckId={id}
+        onClose={() => setCardToEdit(null)}
+        onSaved={() => {
+          showToast('Carte modifiée avec succès !', 'success');
+          fetchDeckAndCards();
+        }}
+        onError={showError}
+      />
 
       {/* Modal de fin de session (mode entraînement) */}
       <Modal
