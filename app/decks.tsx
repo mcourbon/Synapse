@@ -59,9 +59,10 @@ const staticStyles = StyleSheet.create({
     overflow: 'hidden',
     flexDirection: 'row',
   },
+  // Un seul vert, du plus foncé (maîtrisées) au plus clair (en apprentissage) : plus c'est rempli et foncé, mieux c'est
   progressMastered: { backgroundColor: MASTERY_COLORS['maîtrisé'] },
-  progressSolid: { backgroundColor: MASTERY_COLORS['consolidation'] },
-  progressLearning: { backgroundColor: MASTERY_COLORS['apprentissage'] },
+  progressSolid: { backgroundColor: MASTERY_COLORS['maîtrisé'] + '8C' },
+  progressLearning: { backgroundColor: MASTERY_COLORS['maîtrisé'] + '40' },
   progressLabel: {
     fontSize: 12,
     fontWeight: '700',

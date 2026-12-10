@@ -434,20 +434,29 @@ const updateUsername = async () => {
       fontWeight: '700',
       color: theme.text,
     },
+    customGoalField: {
+      flex: 1,
+      alignItems: 'center',
+      borderWidth: 2,
+      borderColor: theme.primary,
+      borderRadius: 10,
+      paddingLeft: 10,
+      paddingRight: 4,
+    },
     customGoalInput: {
       flex: 1,
-      borderWidth: 2,
-      borderColor: theme.border,
-      borderRadius: 10,
-      paddingHorizontal: 12,
-      paddingVertical: 8,
+      paddingVertical: 6,
       fontSize: 15,
+      fontWeight: '700',
+      textAlign: 'center',
       color: theme.text,
     },
     customGoalButton: {
-      paddingHorizontal: 18,
+      width: 28,
+      height: 28,
+      alignItems: 'center',
       justifyContent: 'center',
-      borderRadius: 10,
+      borderRadius: 8,
       backgroundColor: theme.primary,
     },
     goalHint: {
@@ -813,14 +822,39 @@ avatarPlaceholder: {
                 })}
               </View>
               <View style={dynamicStyles.goalChips}>
-                <Pressable
-                  style={[dynamicStyles.goalChip, (isCustomGoal || customGoalText !== null) && dynamicStyles.goalChipActive]}
-                  onPress={() => setCustomGoalText(isCustomGoal ? String(engagement.dailyGoal) : '')}
-                >
-                  <Text style={[dynamicStyles.goalChipText, (isCustomGoal || customGoalText !== null) && styles.goalChipTextActive]}>
-                    {isCustomGoal && customGoalText === null ? `Perso : ${engagement.dailyGoal}` : 'Perso'}
-                  </Text>
-                </Pressable>
+                {customGoalText !== null ? (
+                  // La pastille « Perso » devient directement la case de saisie
+                  <View style={[dynamicStyles.customGoalField, styles.customGoalRow]}>
+                    <TextInput
+                      style={dynamicStyles.customGoalInput}
+                      value={customGoalText}
+                      onChangeText={text => setCustomGoalText(text.replace(/[^0-9]/g, ''))}
+                      keyboardType="number-pad"
+                      maxLength={3}
+                      autoFocus
+                      placeholder="Nombre"
+                      placeholderTextColor={theme.textSecondary}
+                      returnKeyType="done"
+                      onSubmitEditing={submitCustomGoal}
+                      onBlur={() => {
+                        // Case laissée vide : on revient à la pastille « Perso » sans rien changer
+                        if (!customGoalText) setCustomGoalText(null);
+                      }}
+                    />
+                    <Pressable style={dynamicStyles.customGoalButton} onPress={submitCustomGoal} hitSlop={8}>
+                      <Ionicons name="checkmark" size={18} color="#fff" />
+                    </Pressable>
+                  </View>
+                ) : (
+                  <Pressable
+                    style={[dynamicStyles.goalChip, isCustomGoal && dynamicStyles.goalChipActive]}
+                    onPress={() => setCustomGoalText(isCustomGoal ? String(engagement.dailyGoal) : '')}
+                  >
+                    <Text style={[dynamicStyles.goalChipText, isCustomGoal && styles.goalChipTextActive]}>
+                      {isCustomGoal ? `Perso : ${engagement.dailyGoal}` : 'Perso'}
+                    </Text>
+                  </Pressable>
+                )}
                 <Pressable
                   style={[dynamicStyles.goalChip, engagement.dailyGoal === GOAL_ALL_DUE && customGoalText === null && dynamicStyles.goalChipActive]}
                   onPress={() => handleChangeDailyGoal(GOAL_ALL_DUE)}
@@ -830,25 +864,6 @@ avatarPlaceholder: {
                   </Text>
                 </Pressable>
               </View>
-              {customGoalText !== null && (
-                <View style={styles.customGoalRow}>
-                  <TextInput
-                    style={dynamicStyles.customGoalInput}
-                    value={customGoalText}
-                    onChangeText={text => setCustomGoalText(text.replace(/[^0-9]/g, ''))}
-                    keyboardType="number-pad"
-                    maxLength={3}
-                    autoFocus
-                    placeholder="Nombre de cartes"
-                    placeholderTextColor={theme.textSecondary}
-                    returnKeyType="done"
-                    onSubmitEditing={submitCustomGoal}
-                  />
-                  <Pressable style={dynamicStyles.customGoalButton} onPress={submitCustomGoal}>
-                    <Text style={styles.goalChipTextActive}>OK</Text>
-                  </Pressable>
-                </View>
-              )}
               {engagement.dailyGoal === GOAL_ALL_DUE && customGoalText === null && (
                 <Text style={dynamicStyles.goalHint}>
                   Objectif atteint quand toutes tes cartes à réviser du jour sont faites, peu importe leur nombre.
@@ -1122,7 +1137,7 @@ const styles = StyleSheet.create({
   },
   customGoalRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 4,
   },
   contactButtonText: {
     color: '#fff',
