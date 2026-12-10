@@ -1494,7 +1494,7 @@ export default function Home() {
                           {mode === 'review' && currentCard?.reversed && (
                             <Ionicons name="swap-horizontal" size={18} color={theme.textSecondary} style={{ alignSelf: 'center', marginBottom: 6 }} />
                           )}
-                          {mode === 'review' && currentCard && !currentCard.reversed && <CardImage uri={currentCard.image_url} />}
+                          {mode === 'review' && currentCard && !currentCard.reversed && <CardImage uri={currentCard.image_url} compact={showAnswer} />}
                           <Animated.Text selectable={false} style={[styles.cardText, { color: textTint }]}>
                             <RichText text={mode === 'home' ? getCardTextMessage() : currentCard && questionText(currentCard)} />
                           </Animated.Text>
@@ -1514,7 +1514,7 @@ export default function Home() {
                               bounces={false}
                               overScrollMode="never"
                             >
-                              {currentCard?.reversed && <CardImage uri={currentCard.image_url} />}
+                              {currentCard?.reversed && <CardImage uri={currentCard.image_url} compact />}
                               <Animated.Text selectable={false} style={[styles.cardText, { color: textTint }]}>
                                 <RichText text={currentCard && answerText(currentCard)} />
                               </Animated.Text>

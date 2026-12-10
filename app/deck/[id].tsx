@@ -18,6 +18,7 @@ import { isFiche, ficheSteps, cardTitle } from '../../utils/fiche';
 import { assignDirections, questionText, answerText, canReverse } from '../../utils/direction';
 import ToggleSwitch from '../../components/ToggleSwitch';
 import { removeCardImage } from '../../lib/cardImages';
+import { isNetworkError, loadDecksCache, loadCardsCache, mergeDeckCardsIntoCache, pendingReviews, applyPending } from '../../lib/offline';
 import RichText from '../../components/RichText';
 import CardImage from '../../components/CardImage';
 import { logError } from '../../lib/logger';
@@ -61,6 +62,8 @@ const staticStyles = StyleSheet.create({
 export default function DeckDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [deck, setDeck] = useState<Deck | null>(null);
+  // Collection lue depuis le cache (pas de réseau)
+  const [offline, setOffline] = useState(false);
   const [cards, setCards] = useState<Card[]>([]);
   // Recherche, tri et filtre par catégorie de la liste (mode liste seulement)
   const params = useLocalSearchParams<{ q?: string }>();
@@ -762,6 +765,24 @@ titleUnderline: {
     }
   }, [id, user]);
 
+  // Hors ligne : la collection et ses cartes telles que gardées sur l'appareil, avec les
+  // réponses pas encore envoyées. false si rien en cache.
+  async function showCachedDeck(): Promise<boolean> {
+    if (!id || !user) return false;
+    const allCards = applyPending(await loadCardsCache<Card>(user.id), await pendingReviews(user.id));
+    const deckCards = allCards
+      .filter(card => card.deck_id === id)
+      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    const cachedDeck = (await loadDecksCache<Deck>(user.id)).find(d => d.id === id)
+      ?? (deckCards[0]?.decks ? { ...deckCards[0].decks, id: String(id) } as Deck : null);
+    if (!cachedDeck) return false;
+    setDeck(cachedDeck);
+    setCards(deckCards);
+    setOffline(true);
+    setLoading(false);
+    return true;
+  }
+
   async function fetchDeckAndCards() {
     if (!id || !user) return;
 
@@ -775,6 +796,8 @@ titleUnderline: {
         .single();
 
       if (deckError) {
+        // Hors ligne : collection et cartes depuis le cache (entraînement possible)
+        if (isNetworkError(deckError) && (await showCachedDeck())) return;
         showError('Impossible de charger le deck');
         router.back();
         return;
@@ -788,13 +811,21 @@ titleUnderline: {
         .order('created_at', { ascending: false });
 
       if (cardsError) {
+        if (isNetworkError(cardsError) && (await showCachedDeck())) return;
         showError('Impossible de charger les cartes');
       } else {
         setCards(cardsData || []);
+        // Garde le cache hors ligne à jour (cartes ajoutées, modifiées, supprimées ici)
+        mergeDeckCardsIntoCache(user.id, String(id), (cardsData || []).map((card: any) => ({
+          ...card,
+          decks: { user_id: user.id, name: deckData.name, color: deckData.color, both_directions: deckData.both_directions },
+        })));
       }
 
+      setOffline(false);
       setDeck(deckData);
     } catch (err) {
+      if (isNetworkError(err) && (await showCachedDeck())) return;
       showError('Une erreur est survenue');
     } finally {
       setLoading(false);
@@ -1352,6 +1383,7 @@ titleUnderline: {
         <Text style={styles.deckStats}>
           {isFiltered ? `${visibleCards.length} sur ` : ''}
           {cards.length} carte{cards.length > 1 ? 's' : ''}
+          {offline ? ' · hors ligne' : ''}
         </Text>
         {cards.some(canReverse) && (
           <View style={styles.directionRow}>
@@ -1575,7 +1607,7 @@ titleUnderline: {
                         {trainingCard.reversed && (
                           <Ionicons name="swap-horizontal" size={18} color={theme.textSecondary} style={{ alignSelf: 'center', marginBottom: 6 }} />
                         )}
-                        {!trainingCard.reversed && <CardImage uri={trainingCard.image_url} />}
+                        {!trainingCard.reversed && <CardImage uri={trainingCard.image_url} compact={showAnswer} />}
                         <Animated.Text selectable={false} style={[styles.cardText, { color: textTint }]}>
                           <RichText text={questionText(trainingCard)} />
                         </Animated.Text>
@@ -1600,7 +1632,7 @@ titleUnderline: {
                           bounces={false}
                           overScrollMode="never"
                         >
-                          {trainingCard.reversed && <CardImage uri={trainingCard.image_url} />}
+                          {trainingCard.reversed && <CardImage uri={trainingCard.image_url} compact />}
                           <Animated.Text selectable={false} style={[styles.cardText, { color: textTint }]}>
                             <RichText text={answerText(trainingCard)} />
                           </Animated.Text>

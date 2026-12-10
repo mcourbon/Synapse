@@ -227,7 +227,9 @@ separate update, so a DB without the migration still works (engagement just stay
   migration `20261211120000_card_images.sql`): picked in the add/edit modals
   (`components/CardImageField.tsx`), uploaded on save (`lib/cardImages.ts`), removed from storage
   when replaced, removed, or its card/collection is deleted. Shown with the question
-  (`components/CardImage.tsx`), with the answer when the card is reversed. Hidden in guest mode.
+  (`components/CardImage.tsx`), with the answer when the card is reversed. `CardImage` sizes the
+  box to the image's own ratio (`Image.getSize`, cached), capped by the container width and by
+  22 % of the window height (13 % with `compact`, when the answer is also shown). Hidden in guest mode.
   No resizing (expo-image-manipulator is native, would need a build): picker quality 0.6.
 
 ### Offline review (`lib/offline.ts`, `lib/offlineCache.ts`, `utils/pendingReviews.ts`)
@@ -240,8 +242,11 @@ cards from a cache when offline (`fetchAllCards`) and overlays unsent answers
 (`applyPending`); `getUserStats` falls back to cached stats; today's unsent answers are
 added to the goal counts (`pendingToday`). A line under the home welcome message shows how many
 answers are waiting. At startup, a network failure with a stored session enters the app
-(`readStoredSession`) instead of "Serveur injoignable". Deck screen and collections still need
-the network.
+(`readStoredSession`) instead of "Serveur injoignable". Offline, the collections screen reads
+`offlineDecks` + the cards cache, and the deck screen rebuilds the deck from them
+(`showCachedDeck`; each online deck load refreshes that deck's cards in the cache), with
+" · hors ligne" next to the counts. Practice works fully offline (no writes); adding or editing
+cards still needs the network, on purpose (no conflict handling).
 
 ### Avatar Upload (`lib/avatarUpload.ts`)
 

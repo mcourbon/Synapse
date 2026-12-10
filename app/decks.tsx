@@ -18,6 +18,7 @@ import { MASTERY_COLORS } from '../utils/cardMastery';
 import { cardMatches, normalizeText } from '../utils/cardFilter';
 import { cardTitle, isFiche } from '../utils/fiche';
 import { removeCardImage } from '../lib/cardImages';
+import { isNetworkError, saveDecksCache, loadDecksCache, loadCardsCache, pendingReviews, applyPending } from '../lib/offline';
 import RichText from '../components/RichText';
 
 // Couleurs hardcodées — module level (iOS safe, jamais dans StyleSheet inside component)
@@ -71,6 +72,8 @@ const staticStyles = StyleSheet.create({
 
 export default function Decks() {
   const [decks, setDecks] = useState<Deck[]>([]);
+  // Collections lues depuis le cache (pas de réseau) : modifications indisponibles
+  const [offline, setOffline] = useState(false);
   // Progression (maîtrise des cartes) de chaque collection, par id
   const [progress, setProgress] = useState<Record<string, MasteryBreakdown>>({});
   // Recherche dans toutes les collections (textes des cartes chargés avec la progression)
@@ -408,18 +411,37 @@ saveButton: {
 
       if (error) {
         logError('Decks.fetchDecks', error);
-        Alert.alert('Erreur', 'Impossible de charger les decks');
+        if (!isNetworkError(error) || !(await showCachedDecks())) {
+          Alert.alert('Erreur', 'Impossible de charger les decks');
+        }
       } else {
+        setOffline(false);
         setDecks(data || []);
+        saveDecksCache(user.id, data || []);
         fetchProgress();
       }
     } catch (error) {
       // Exception réseau (hors-ligne, timeout) : même retour utilisateur que l'erreur Supabase
       logError('Decks.fetchDecks', error);
-      Alert.alert('Erreur', 'Impossible de charger les decks');
+      if (!isNetworkError(error) || !(await showCachedDecks())) {
+        Alert.alert('Erreur', 'Impossible de charger les decks');
+      }
     } finally {
       setLoading(false);
     }
+  }
+
+  // Hors ligne : dernières collections et cartes connues (gardées par l'accueil et ici).
+  // Renvoie false s'il n'y a rien en cache.
+  async function showCachedDecks(): Promise<boolean> {
+    if (!user) return false;
+    const cached = await loadDecksCache<Deck>(user.id);
+    if (cached.length === 0) return false;
+    setOffline(true);
+    setDecks(cached);
+    const cards = applyPending(await loadCardsCache<any>(user.id), await pendingReviews(user.id));
+    applyProgress(cards);
+    return true;
   }
 
   // Niveau de maîtrise des cartes, regroupé par collection (barre sous chaque collection)
@@ -431,8 +453,15 @@ saveButton: {
       .eq('decks.user_id', user.id);
     if (error || !data) {
       if (error) logError('Decks.fetchProgress', error);
+      if (error && isNetworkError(error)) {
+        applyProgress(applyPending(await loadCardsCache<any>(user.id), await pendingReviews(user.id)));
+      }
       return;
     }
+    applyProgress(applyPending(data, await pendingReviews(user.id)));
+  }
+
+  function applyProgress(data: any[]) {
     const byDeck: Record<string, any[]> = {};
     for (const card of data) (byDeck[card.deck_id] ||= []).push(card);
     const next: Record<string, MasteryBreakdown> = {};
@@ -680,6 +709,7 @@ const handleDeleteDeck = async () => {
             <View style={styles.statsContainer}>
               <Text style={styles.statsText}>
                 {decks.length} collection{decks.length > 1 ? 's' : ''}
+                {offline ? ' · hors ligne' : ''}
               </Text>
             </View>
 

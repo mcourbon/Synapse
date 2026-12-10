@@ -13,7 +13,7 @@ import { logError } from './logger';
 import { StatsTracker, ReviewOutcome, ReviewStats } from './statsTracker';
 import { isNetworkError } from './offlineCache';
 
-export { isNetworkError, saveCardsCache, loadCardsCache } from './offlineCache';
+export { isNetworkError, saveCardsCache, loadCardsCache, saveDecksCache, loadDecksCache, mergeDeckCardsIntoCache } from './offlineCache';
 export { applyPending, pendingToday } from '../utils/pendingReviews';
 
 const OUTBOX_KEY = 'offlineOutbox';

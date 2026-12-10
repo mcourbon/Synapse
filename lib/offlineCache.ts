@@ -41,3 +41,26 @@ export async function loadStatsCache(userId: string): Promise<any | null> {
   }
 }
 
+
+// ---- Collections (écran Collections, écran d'une collection hors ligne) ----
+
+const DECKS_KEY = 'offlineDecks';
+
+export function saveDecksCache(userId: string, decks: unknown[]): void {
+  AsyncStorage.setItem(`${DECKS_KEY}:${userId}`, JSON.stringify(decks)).catch(() => {});
+}
+
+export async function loadDecksCache<T>(userId: string): Promise<T[]> {
+  try {
+    const raw = await AsyncStorage.getItem(`${DECKS_KEY}:${userId}`);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Cartes d'une collection lues en ligne : remplacent celles du cache (cartes ajoutées, modifiées, supprimées). */
+export async function mergeDeckCardsIntoCache(userId: string, deckId: string, cards: { deck_id: string }[]): Promise<void> {
+  const cached = await loadCardsCache<{ deck_id: string }>(userId);
+  saveCardsCache(userId, [...cached.filter(card => card.deck_id !== deckId), ...cards]);
+}
