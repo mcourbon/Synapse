@@ -1,7 +1,7 @@
 // contexts/AuthContext.tsx
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Session, User, AuthError, isAuthRetryableFetchError } from '@supabase/supabase-js';
-import { supabase } from '../lib/supabase';
+import { supabase, readStoredSession } from '../lib/supabase';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { setGuestMode, isGuestMode } from '../lib/guestMode';
 import { resetLocalData } from '../lib/localDb';
@@ -51,14 +51,23 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [connectionError, setConnectionError] = useState(false);
 
   // Session Supabase normale. Serveur injoignable (réseau coupé, projet en pause) :
-  // on reste sur l'écran de chargement avec un message et "Réessayer", plutôt que
-  // d'afficher l'écran de connexion comme si l'utilisateur était déconnecté.
+  // si une session est enregistrée sur l'appareil, on entre quand même (révision hors
+  // ligne, cf. lib/offline.ts) ; sinon on reste sur l'écran de chargement avec un
+  // message et "Réessayer", plutôt que d'afficher l'écran de connexion comme si
+  // l'utilisateur était déconnecté.
   const loadSession = async () => {
     setConnectionError(false);
     const { data: { session }, error } = await supabase.auth.getSession();
     if (error) {
       logError('AuthContext.getSession', error);
       if (isAuthRetryableFetchError(error)) {
+        const stored = await readStoredSession();
+        if (stored) {
+          setSession(stored);
+          setUser(stored.user);
+          setLoading(false);
+          return;
+        }
         setConnectionError(true);
         return;
       }

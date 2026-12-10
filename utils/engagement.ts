@@ -159,6 +159,7 @@ export const NO_NEW_CARDS_LIMIT = 0;
 export const NEW_CARDS_PER_DAY_OPTIONS = [5, 10, 20, 50, NO_NEW_CARDS_LIMIT];
 
 type DueFields = {
+  id?: string;
   next_review?: string | null;
   last_reviewed?: string | null;
   stability?: number | null;
@@ -179,11 +180,14 @@ export function selectDueCards<T extends DueFields>(
   cards: T[],
   isDue: (nextReview: string | null | undefined) => boolean,
   newPerDay: number,
-  newToday: number
+  newToday: number,
+  bonusIds: ReadonlySet<string> = new Set()
 ): T[] {
   const reviews: T[] = [];
   const fresh: T[] = [];
   for (const card of cards) {
+    // Nouvelle carte déjà révisée en bonus aujourd'hui : jamais dans l'objectif
+    if (card.id && bonusIds.has(card.id)) continue;
     if (isNewCard(card)) fresh.push(card);
     else if (isDue(card.next_review)) reviews.push(card);
   }

@@ -1,4 +1,4 @@
-import { View, Text, StyleSheet, Pressable, Alert, Animated, Modal, ActivityIndicator, Easing, BackHandler, useWindowDimensions, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, Pressable, Alert, Animated, Modal, ActivityIndicator, Easing, BackHandler, useWindowDimensions, ScrollView, AppState } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -30,10 +30,16 @@ import ReviewPop, { Pop } from '../components/ReviewPop';
 import InfoModal from '../components/InfoModal';
 import { Engagement, EMPTY_ENGAGEMENT, ReviewOutcome } from '../lib/statsTracker';
 import { scheduleStreakReminders } from '../lib/streakReminder';
+import { loadBonusIds, saveBonusIds } from '../lib/goalBonus';
+import {
+  enqueueReview, flushOutbox, pendingReviews, applyPending, pendingToday, subscribePendingCount,
+  saveCardsCache, loadCardsCache, isNetworkError,
+} from '../lib/offline';
 import { masteryLevelUp, reviewForecast, ReviewForecast, goalTarget, isGoalReached, GOAL_ALL_DUE, selectDueCards, isNewCard, NO_NEW_CARDS_LIMIT } from '../utils/engagement';
 import { Achievement } from '../utils/achievements';
 import { MASTERY_COLORS, MASTERY_LABELS } from '../utils/cardMastery';
 import { hapticSuccess, hapticTick } from '../utils/haptics';
+import { assignDirections, questionText, answerText } from '../utils/direction';
 
 /** Progression des cartes pendant une session (paliers franchis). */
 interface SessionProgress {
@@ -70,6 +76,14 @@ interface PendingAnswer {
 }
 
 const staticStyles = StyleSheet.create({
+  pendingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 8,
+  },
+  pendingText: { fontSize: 13, fontWeight: '600' },
   endSessionOverlayLight: { backgroundColor: 'rgba(0, 0, 0, 0.6)' },
   endSessionOverlayDark: { backgroundColor: 'rgba(0, 0, 0, 0.8)' },
   endSessionButtonText: {
@@ -180,11 +194,12 @@ export default function Home() {
   // lire-modifier-écrire sur user_stats, deux réponses en parallèle perdraient des
   // compteurs. Tout ce qui relit les données (stats, tinycard) attend cette file.
   const writeQueueRef = useRef<Promise<void>>(Promise.resolve());
-  const saveErrorShownRef = useRef(false);
   // Dernière réponse, pas encore écrite en base : "Annuler" n'a donc rien à défaire
   // côté serveur (FSRS de la carte, compteurs user_stats). Elle part dans la file
   // d'écriture à la réponse suivante, en fin de session ou en quittant la révision.
   const pendingAnswerRef = useRef<PendingAnswer | null>(null);
+  // Nouvelles cartes révisées en bonus aujourd'hui, hors objectif (cf. lib/goalBonus.ts)
+  const bonusIdsRef = useRef<Set<string>>(new Set());
   const [canUndo, setCanUndo] = useState(false);
 
   const fadeAnimation = useRef(new Animated.Value(0)).current;
@@ -688,7 +703,18 @@ export default function Home() {
     if (!user) return;
 
     try {
-      const [allCards, nextEngagement] = await Promise.all([fetchAllCards(), StatsTracker.getEngagement(user.id)]);
+      sendPendingReviews();
+      const [allCards, storedEngagement, bonusIds, pending] = await Promise.all([
+        fetchAllCards(), StatsTracker.getEngagement(user.id), loadBonusIds(user.id), pendingReviews(user.id),
+      ]);
+      bonusIdsRef.current = bonusIds;
+      // Réponses du jour encore dans la boîte d'envoi : pas encore comptées côté serveur
+      const waiting = pendingToday(pending);
+      const nextEngagement = {
+        ...storedEngagement,
+        todayCount: storedEngagement.todayCount + waiting.reviews,
+        newToday: storedEngagement.newToday + waiting.newCards,
+      };
       // Cartes dues + nouvelles dans la limite du jour (toutes collections : objectif, rappels)
       // Toutes les cartes dues restent révisables (nouvelles comprises, sans limite)
       const pickDue = (cards: Card[]) => cards.filter(card => isDue(card.next_review));
@@ -726,7 +752,7 @@ export default function Home() {
 
       // Objectif "finir mes cartes" : cartes déjà vues dues + nouvelles dans la limite
       // du jour (toutes collections). Les nouvelles au-delà restent révisables, en bonus.
-      const goalDue = selectDueCards(allCards, isDue, nextEngagement.newCardsPerDay, nextEngagement.newToday);
+      const goalDue = selectDueCards(allCards, isDue, nextEngagement.newCardsPerDay, nextEngagement.newToday, bonusIds);
       const withDue = { ...nextEngagement, dueRemaining: goalDue.length };
       setEngagement(withDue);
       scheduleStreakReminders(withDue, due.length);
@@ -743,15 +769,21 @@ export default function Home() {
       .from('cards')
       .select(`
         *,
-        decks!inner(user_id, name, color)
+        decks!inner(user_id, name, color, both_directions)
       `)
       .eq('decks.user_id', user.id)
       .order('created_at', { ascending: false });
+    let cards: Card[];
     if (error) {
       logError('Home.fetchAllCards', error);
-      return [];
+      if (!isNetworkError(error)) return [];
+      cards = await loadCardsCache<Card>(user.id); // hors ligne : dernières cartes connues
+    } else {
+      cards = data || [];
+      saveCardsCache(user.id, cards);
     }
-    return data || [];
+    // Réponses pas encore envoyées : déjà appliquées à l'écran
+    return applyPending(cards, await pendingReviews(user.id));
   }
 
   // Cartes dues du périmètre choisi, pour construire la file de la session.
@@ -759,6 +791,24 @@ export default function Home() {
     const due = (await fetchAllCards()).filter(card => isDue(card.next_review));
     return scopeDeckId ? due.filter(card => card.deck_id === scopeDeckId) : due;
   }
+
+  // Envoie les réponses en attente (hors ligne) ; badges et gels gagnés annoncés à l'arrivée
+  const sendPendingReviews = () => {
+    if (!user) return;
+    flushOutbox(user.id, outcome => celebrations.push(...outcomeCelebrations(outcome)));
+  };
+
+  // Nombre de réponses pas encore envoyées, affiché sous le message d'accueil
+  const [pendingCount, setPendingCount] = useState(0);
+  useEffect(() => subscribePendingCount(setPendingCount), []);
+
+  // Retour dans l'app (réseau peut-être revenu) : on retente l'envoi
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') sendPendingReviews();
+    });
+    return () => subscription.remove();
+  }, [user]);
 
   const openQuickAdd = () => {
     if (!user) {
@@ -877,7 +927,8 @@ export default function Home() {
       }
     }
 
-    setDueCards(shuffled);
+    // Collections "deux sens" : sens tiré au hasard, sauf la 1re carte déjà affichée à l'endroit
+    setDueCards(assignDirections(shuffled, card => !!card.decks?.both_directions, Math.random, !!homeCard));
     setCurrentCardIndex(0);
     setShowAnswer(false);
     setRevealedSteps(1);
@@ -888,7 +939,6 @@ export default function Home() {
     sessionStartRef.current = Date.now();
     setStreak(0);
     setCardStartTime(new Date());
-    saveErrorShownRef.current = false;
     pendingAnswerRef.current = null;
     setCanUndo(false);
     fadeAnimation.setValue(0);
@@ -1020,28 +1070,29 @@ export default function Home() {
     studyTime: number,
     extra: { knewStubbornCard: boolean; becameMastered: boolean; finishedAllDue: boolean; wasNew: boolean }
   ) => {
+    // Toujours via la boîte d'envoi (lib/offline.ts) : gardée sur l'appareil, envoyée
+    // dans l'ordre dès que possible. Hors ligne, les réponses attendent le retour du réseau.
     writeQueueRef.current = writeQueueRef.current.then(async () => {
       try {
-        const { error } = await supabase.from('cards').update(update).eq('id', card.id);
-        if (error) throw error;
-
-        const outcome = await StatsTracker.trackReview({
+        await enqueueReview({
           userId: user!.id,
-          response,
           cardId: card.id,
-          deckId: card.deck_id,
-          studyTime,
-          ...extra,
+          update,
+          stats: {
+            userId: user!.id,
+            response,
+            cardId: card.id,
+            deckId: card.deck_id,
+            studyTime,
+            ...extra,
+            at: String(update.last_reviewed ?? new Date().toISOString()),
+          },
         });
-        celebrations.push(...outcomeCelebrations(outcome));
       } catch (error) {
         logError('Home.persistReview', error);
-        // Une seule alerte par session, pas une par carte si le réseau est coupé
-        if (!saveErrorShownRef.current) {
-          saveErrorShownRef.current = true;
-          Alert.alert('Erreur', "Une révision n'a pas pu être enregistrée. Vérifiez votre connexion.");
-        }
       }
+      // Pas attendu : une connexion lente ne doit pas bloquer la session
+      sendPendingReviews();
     });
   };
 
@@ -1112,10 +1163,15 @@ export default function Home() {
     // Objectif du jour : compté tout de suite à l'écran (l'écriture en base suit).
     // Une carte n'est plus due une fois sue ; "à revoir" la fait revenir dans quelques minutes.
     const nextTodayCount = engagement.todayCount + 1;
-    // Nouvelle carte au-delà de la limite du jour : en bonus, hors objectif
+    // Nouvelle carte au-delà de la limite du jour : en bonus, hors objectif pour toute la
+    // journée (même revue "à revoir" puis re-proposée), retenue dans bonusIdsRef
     const wasNew = isNewCard(card);
-    const bonusNewCard = wasNew && engagement.newCardsPerDay !== NO_NEW_CARDS_LIMIT
-      && engagement.newToday >= engagement.newCardsPerDay;
+    const bonusNewCard = bonusIdsRef.current.has(card.id) || (wasNew && engagement.newCardsPerDay !== NO_NEW_CARDS_LIMIT
+      && engagement.newToday >= engagement.newCardsPerDay);
+    if (bonusNewCard && !bonusIdsRef.current.has(card.id) && user) {
+      bonusIdsRef.current.add(card.id);
+      saveBonusIds(user.id, bonusIdsRef.current);
+    }
     const nextDueRemaining = knewIt && !isDue(update.next_review) && !bonusNewCard
       ? Math.max(0, engagement.dueRemaining - 1)
       : engagement.dueRemaining;
@@ -1341,6 +1397,14 @@ export default function Home() {
             needsOffscreenAlphaCompositing
           >
             <Text style={styles.welcomeText}>{getWelcomeMessage()}</Text>
+            {pendingCount > 0 && (
+              <View style={staticStyles.pendingRow}>
+                <Ionicons name="cloud-offline-outline" size={14} color={theme.textSecondary} />
+                <Text style={[staticStyles.pendingText, { color: theme.textSecondary }]}>
+                  {pendingCount} réponse{pendingCount > 1 ? 's' : ''} en attente d'envoi
+                </Text>
+              </View>
+            )}
           </Animated.View>
         </View>
 
@@ -1424,8 +1488,11 @@ export default function Home() {
                           {mode === 'home' && allDone && (
                             <Ionicons name="checkmark-circle" size={36} color={GOAL_DONE_COLOR} style={styles.doneIcon} />
                           )}
+                          {mode === 'review' && currentCard?.reversed && (
+                            <Ionicons name="swap-horizontal" size={18} color={theme.textSecondary} style={{ alignSelf: 'center', marginBottom: 6 }} />
+                          )}
                           <Animated.Text selectable={false} style={[styles.cardText, { color: textTint }]}>
-                            {mode === 'home' ? getCardTextMessage() : currentCard?.front}
+                            {mode === 'home' ? getCardTextMessage() : currentCard && questionText(currentCard)}
                           </Animated.Text>
                           {mode === 'home' && !!getCardSubtitle() && (
                             <Text style={styles.homeSubtitle}>{getCardSubtitle()}</Text>
@@ -1443,7 +1510,7 @@ export default function Home() {
                               bounces={false}
                               overScrollMode="never"
                             >
-                              <Animated.Text selectable={false} style={[styles.cardText, { color: textTint }]}>{currentCard?.back}</Animated.Text>
+                              <Animated.Text selectable={false} style={[styles.cardText, { color: textTint }]}>{currentCard && answerText(currentCard)}</Animated.Text>
                             </ScrollView>
                           </Animated.View>
                         )}

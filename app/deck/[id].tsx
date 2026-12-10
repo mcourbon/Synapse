@@ -15,6 +15,9 @@ import CardStatsModal from '../../components/CardStatsModal';
 import { getCardMastery, difficultyToEasePercent } from '../../utils/fsrs';
 import { MASTERY_COLORS, MASTERY_LABELS, formatNextReview } from '../../utils/cardMastery';
 import { isFiche, ficheSteps, cardTitle } from '../../utils/fiche';
+import { assignDirections, questionText, answerText, canReverse } from '../../utils/direction';
+import ToggleSwitch from '../../components/ToggleSwitch';
+import { logError } from '../../lib/logger';
 import { filterAndSortCards, cardCategories, CARD_SORT_LABELS, type CardSort } from '../../utils/cardFilter';
 import ProfessionalProgressCircle from '../../components/ProfessionalProgressCircle';
 import AnimatedSuccessIcon from '../../components/AnimatedSuccessIcon';
@@ -26,6 +29,7 @@ import SessionSummary, { SessionResults, startSummaryAnimation } from '../../com
 
 // Couleurs hardcodées — module level (iOS safe, jamais dans StyleSheet inside component)
 const staticStyles = StyleSheet.create({
+  directionTextWrap: { flex: 1 },
   chipTextActive: {
     color: '#fff',
   },
@@ -241,6 +245,28 @@ titleUnderline: {
     color: theme.textSecondary,
     fontWeight: '600',
     textAlign: 'center',
+  },
+  directionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: theme.surface,
+    borderWidth: 1,
+    borderColor: theme.border,
+  },
+  directionLabel: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: theme.text,
+  },
+  directionHint: {
+    fontSize: 12,
+    color: theme.textSecondary,
+    marginTop: 2,
   },
   actionButtons: {
     flexDirection: 'row',
@@ -787,13 +813,29 @@ titleUnderline: {
   // gardait un `card` séparé, synchronisé à la main à chaque changement de carte).
   const trainingCard = trainingCards[currentCardIndex];
 
+  // Collection "deux sens" : environ une carte sur deux posée à l'envers (cf. utils/direction.ts)
+  const withDirections = (list: Card[]) => assignDirections(list, () => !!deck?.both_directions);
+
+  const handleToggleBothDirections = async (value: boolean) => {
+    if (!deck) return;
+    setDeck({ ...deck, both_directions: value });
+    const { error } = await supabase.from('decks').update({ both_directions: value }).eq('id', deck.id);
+    if (error) {
+      logError('Deck.toggleBothDirections', error);
+      setDeck({ ...deck, both_directions: !value });
+      showError("Impossible d'enregistrer le réglage");
+    }
+  };
+
   const handleStartReview = () => {
-    if (cards.length === 0) {
-      showError('Ce deck ne contient aucune carte à réviser');
+    // Recherche ou catégorie active : on s'entraîne seulement sur les cartes affichées
+    const pool = isFiltered ? visibleCards : cards;
+    if (pool.length === 0) {
+      showError(isFiltered ? 'Aucune carte ne correspond à ta recherche' : 'Ce deck ne contient aucune carte à réviser');
       return;
     }
 
-    setTrainingCards(shuffleCards(cards));
+    setTrainingCards(withDirections(shuffleCards(pool)));
     setTrainingSession(prev => prev + 1);
     setCurrentCardIndex(0);
     setShowAnswer(false);
@@ -987,7 +1029,7 @@ titleUnderline: {
   const handleContinueReview = () => {
     // Remélanger les cartes, sans les doublons ajoutés par les "à revoir"
     const uniqueCards = Array.from(new Map(trainingCards.map(c => [c.id, c])).values());
-    setTrainingCards(shuffleCards(uniqueCards));
+    setTrainingCards(withDirections(shuffleCards(uniqueCards)));
     setTrainingSession(prev => prev + 1);
     resetSessionTracking();
 
@@ -1157,6 +1199,7 @@ titleUnderline: {
     // Catégorie disparue (dernière carte modifiée ou supprimée) : plus de filtre
     category: category && categories.includes(category) ? category : null,
   });
+  const isFiltered = visibleCards.length !== cards.length;
 
   const renderCard = ({ item }: { item: Card }) => {
     const mastery = getCardMastery(
@@ -1300,17 +1343,31 @@ titleUnderline: {
           <Text style={styles.deckDescription}>{deck.description}</Text>
         )}
         <Text style={styles.deckStats}>
-          {visibleCards.length !== cards.length ? `${visibleCards.length} sur ` : ''}
+          {isFiltered ? `${visibleCards.length} sur ` : ''}
           {cards.length} carte{cards.length > 1 ? 's' : ''}
         </Text>
+        {cards.some(canReverse) && (
+          <View style={styles.directionRow}>
+            <Ionicons name="swap-horizontal" size={18} color={theme.textSecondary} />
+            <View style={staticStyles.directionTextWrap}>
+              <Text style={styles.directionLabel}>Réviser dans les deux sens</Text>
+              {deck.both_directions && (
+                <Text style={styles.directionHint}>Parfois le verso en question, à toi de trouver le recto</Text>
+              )}
+            </View>
+            <ToggleSwitch value={!!deck.both_directions} onValueChange={handleToggleBothDirections} />
+          </View>
+        )}
       </View>
 
       {/* Boutons d'action */}
       <View style={styles.actionButtons}>
-        {cards.length > 0 && (
+        {visibleCards.length > 0 && (
           <Pressable style={styles.reviewButton} onPress={() => { setEditMode(false); handleStartReview(); }}>
             <Ionicons name="play" size={24} color="#fff" />
-            <Text style={staticStyles.reviewButtonText}>S'entraîner</Text>
+            <Text style={staticStyles.reviewButtonText}>
+              {isFiltered ? `S'entraîner (${visibleCards.length})` : "S'entraîner"}
+            </Text>
           </Pressable>
         )}
         <Pressable style={styles.addButton} onPress={() => { setEditMode(false); setShowAddModal(true); }}>
@@ -1501,8 +1558,11 @@ titleUnderline: {
                         bounces={false}
                         overScrollMode="never"
                       >
+                        {trainingCard.reversed && (
+                          <Ionicons name="swap-horizontal" size={18} color={theme.textSecondary} style={{ alignSelf: 'center', marginBottom: 6 }} />
+                        )}
                         <Animated.Text selectable={false} style={[styles.cardText, { color: textTint }]}>
-                          {trainingCard.front}
+                          {questionText(trainingCard)}
                         </Animated.Text>
                       </ScrollView>
                     </View>
@@ -1526,7 +1586,7 @@ titleUnderline: {
                           overScrollMode="never"
                         >
                           <Animated.Text selectable={false} style={[styles.cardText, { color: textTint }]}>
-                            {trainingCard.back}
+                            {answerText(trainingCard)}
                           </Animated.Text>
                         </ScrollView>
                       </Animated.View>

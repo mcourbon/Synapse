@@ -148,6 +148,8 @@ test('nouvelles cartes : limitées par jour, les plus anciennes d\'abord', () =>
   assert.deepEqual(ids(selectDueCards(cards, due, 2, 1)), ['r1', 'n1']);
   assert.deepEqual(ids(selectDueCards(cards, due, 2, 5)), ['r1']);
   assert.deepEqual(ids(selectDueCards(cards, due, NO_NEW_CARDS_LIMIT, 99)), ['r1', 'n3', 'n1', 'n2']);
+  // Carte revue en bonus aujourd'hui (même redevenue due) : jamais dans l'objectif
+  assert.deepEqual(ids(selectDueCards(cards, due, 2, 0, new Set(['r1', 'n1']))), ['n2', 'n3']);
 });
 
 test('prévisions sur 7 jours : retards le premier jour, nouvelles cartes exclues', () => {

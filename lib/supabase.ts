@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js'
+import { createClient, Session } from '@supabase/supabase-js'
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState } from 'react-native';
 import { isGuestMode } from './guestMode';
@@ -54,6 +54,25 @@ AppState.addEventListener('change', (state) => {
     realSupabase.auth.stopAutoRefresh();
   }
 });
+
+// Session enregistrée sur l'appareil, lue telle quelle. Sert au démarrage hors ligne :
+// getSession() échoue quand le jeton a expiré et qu'il faut le rafraîchir sans réseau,
+// mais l'utilisateur est toujours connecté (supabase-js garde la session dans ce cas
+// et la rafraîchit tout seul quand le réseau revient).
+// Même clé que supabase-js (sb-<sous-domaine du projet>-auth-token)
+const SESSION_STORAGE_KEY = `sb-${supabaseUrl.replace(/^https?:\/\//, '').split(/[.:/]/)[0]}-auth-token`;
+
+export async function readStoredSession(): Promise<Session | null> {
+  try {
+    const raw = await AsyncStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const session = parsed?.currentSession ?? parsed; // ancien format : { currentSession }
+    return session?.user ? (session as Session) : null;
+  } catch {
+    return null;
+  }
+}
 
 const LOCAL_TABLES = new Set(['decks', 'cards', 'user_stats']);
 

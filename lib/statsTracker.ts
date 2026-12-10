@@ -1,6 +1,7 @@
 // lib/statsTracker.ts
 import { supabase } from './supabase';
 import { logError } from './logger';
+import { isNetworkError, saveStatsCache, loadStatsCache } from './offlineCache';
 import { toLocalDateKey, daysBetweenKeys } from '../utils/date';
 import {
   addDailyCount, goalDaysReached, updateStreakOnStudy, effectiveStreak, DEFAULT_DAILY_GOAL, GOAL_ALL_DUE,
@@ -24,6 +25,8 @@ export interface ReviewStats {
   finishedAllDue?: boolean;
   /** La carte n'avait jamais été révisée (compte dans la limite de nouvelles cartes du jour). */
   wasNew?: boolean;
+  /** Moment de la réponse (ISO). Une réponse faite hors ligne est envoyée plus tard mais compte pour son jour. */
+  at?: string;
 }
 
 /** Ce que la révision a déclenché, pour l'annoncer à l'écran. */
@@ -33,6 +36,8 @@ export interface ReviewOutcome {
   frozenDays: string[];
   earnedFreeze: boolean;
   streak: number;
+  /** Rien n'a été enregistré à cause du réseau : la réponse reste dans la boîte d'envoi (lib/offline.ts). */
+  retry?: boolean;
 }
 
 const EMPTY_OUTCOME: ReviewOutcome = { unlocked: [], frozenDays: [], earnedFreeze: false, streak: 0 };
@@ -90,7 +95,7 @@ export class StatsTracker {
    * les stats de base continuent d'être enregistrées.
    */
   static async trackReview(params: ReviewStats): Promise<ReviewOutcome> {
-    const { userId, response, studyTime = 0, knewStubbornCard = false, becameMastered = false, finishedAllDue = false, wasNew = false } = params;
+    const { userId, response, studyTime = 0, knewStubbornCard = false, becameMastered = false, finishedAllDue = false, wasNew = false, at } = params;
 
     try {
       // Vérifier si l'utilisateur a des stats
@@ -102,16 +107,19 @@ export class StatsTracker {
 
       if (fetchError && fetchError.code !== 'PGRST116') {
         logError('StatsTracker.trackReview/fetch', fetchError);
-        return EMPTY_OUTCOME;
+        return { ...EMPTY_OUTCOME, retry: isNetworkError(fetchError) };
       }
 
-      const now = new Date();
+      const now = at ? new Date(at) : new Date();
       const today = toLocalDateKey(now); // Jour local YYYY-MM-DD (pas UTC, cf. utils/date.ts)
       const base: any = existingStats || {};
       const lastStudyDate: string | null = base.last_study_date ? String(base.last_study_date).slice(0, 10) : null;
+      // Réponse hors ligne envoyée après une révision plus récente (autre appareil) :
+      // la série ne recule pas, seul le compteur de son jour bouge
+      const streakDay = lastStudyDate && today < lastStudyDate ? lastStudyDate : today;
 
       // Série de jours : lendemain +1, jours manqués couverts par les gels s'il y en a assez
-      const streakUpdate = updateStreakOnStudy(lastStudyDate, base.current_streak, base.streak_freezes, today);
+      const streakUpdate = updateStreakOnStudy(lastStudyDate, base.current_streak, base.streak_freezes, streakDay);
       const newLongestStreak = Math.max(base.longest_streak || 0, streakUpdate.streak);
 
       // Streak de réussites d'affilée : "je savais" (medium, ou easy de l'ancien
@@ -137,7 +145,7 @@ export class StatsTracker {
         longest_streak: newLongestStreak,
         current_answer_streak: newAnswerStreak,
         best_answer_streak: newBestAnswerStreak,
-        last_study_date: today,
+        last_study_date: streakDay,
         study_days: studyDays,
         updated_at: now.toISOString(),
       };
@@ -147,7 +155,7 @@ export class StatsTracker {
         : await supabase.from('user_stats').insert({ user_id: userId, ...coreStats });
       if (coreError) {
         logError('StatsTracker.trackReview/core', coreError);
-        return EMPTY_OUTCOME;
+        return { ...EMPTY_OUTCOME, retry: isNetworkError(coreError) };
       }
 
       // ---- Engagement : objectif du jour, gels, badges ----
@@ -207,7 +215,7 @@ export class StatsTracker {
       };
     } catch (error) {
       logError('StatsTracker.trackReview', error);
-      return EMPTY_OUTCOME;
+      return { ...EMPTY_OUTCOME, retry: isNetworkError(error) };
     }
   }
 
@@ -343,13 +351,15 @@ export class StatsTracker {
 
       if (error && error.code !== 'PGRST116') {
         logError('StatsTracker.getUserStats', error);
-        return null;
+        // Hors ligne : dernières stats connues (objectif, série, compteurs)
+        return isNetworkError(error) ? await loadStatsCache(userId) : null;
       }
 
+      if (data) saveStatsCache(userId, data);
       return data;
     } catch (error) {
       logError('StatsTracker.getUserStats', error);
-      return null;
+      return isNetworkError(error) ? await loadStatsCache(userId) : null;
     }
   }
 

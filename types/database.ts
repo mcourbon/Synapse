@@ -4,6 +4,8 @@ export interface Deck {
   name: string;
   description?: string;
   color?: string;
+  // Révision dans les deux sens (cf. utils/direction.ts)
+  both_directions?: boolean;
   user_id: string;
   created_at: string;
   updated_at?: string;
@@ -28,6 +30,8 @@ export interface Card {
   // Relation avec le deck
   decks?: Deck;
   categories?: string[];
+  // Client uniquement, jamais écrit en base : carte posée à l'envers dans cette session
+  reversed?: boolean;
 }
 
 export interface User {

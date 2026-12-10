@@ -190,7 +190,16 @@ separate update, so a DB without the migration still works (engagement just stay
   cards due each of the next 7 days (overdue counted today, new cards excluded).
 - **Search / sort / tags** (`utils/cardFilter.ts`): deck screen has a search box, a sort menu
   and category chips; the collections screen searches every card (accent-insensitive) and
-  opens the deck with `?q=` prefilled.
+  opens the deck with `?q=` prefilled. "S'entraîner" on a filtered deck practices only the
+  shown cards.
+- **Bonus new cards** (`lib/goalBonus.ts`): new cards reviewed beyond the day's quota are kept
+  in a per-day id set (AsyncStorage) and excluded from `selectDueCards`, so failing one never
+  makes the goal grow back, even after a reload.
+- **Both directions** (`utils/direction.ts`, `decks.both_directions`, migration
+  `20261211100000_deck_both_directions.sql`): per-collection toggle on the deck screen. About half
+  the cards are shown back-first (`card.reversed`, client-only, never written); same FSRS
+  schedule whichever side is shown. Fiches never reverse; the home tinycard's first card stays
+  front-first. Always render with `questionText` / `answerText`.
 - **Streak freeze**: one is earned every 7 consecutive days (max 2); missed days are covered
   automatically on the next study day if enough freezes remain (`updateStreakOnStudy`).
 - **In-session feedback**: `components/ReviewPop.tsx` for card level-ups ("↑ Maîtrisée") and combo
@@ -201,6 +210,19 @@ separate update, so a DB without the migration still works (engagement just stay
 - **Reminders** (`lib/streakReminder.ts`): dated 20h notifications ("série en danger"),
   rescheduled on each home load; replaced the former iOS daily 19h reminder.
 - **Collections list**: a segmented mastery bar and "X % maîtrisé" per deck (`masteryBreakdown`).
+
+### Offline review (`lib/offline.ts`, `lib/offlineCache.ts`, `utils/pendingReviews.ts`)
+
+Every answer goes through a persisted outbox (AsyncStorage), even online, so answers are sent
+in order; `flushOutbox` stops at the first network error and is retried on each home load,
+each answer and app foreground. Card FSRS updates are idempotent; `trackReview` takes the
+answer's original time (`at`) and returns `retry: true` on network failure. Home reads
+cards from a cache when offline (`fetchAllCards`) and overlays unsent answers
+(`applyPending`); `getUserStats` falls back to cached stats; today's unsent answers are
+added to the goal counts (`pendingToday`). A line under the home welcome message shows how many
+answers are waiting. At startup, a network failure with a stored session enters the app
+(`readStoredSession`) instead of "Serveur injoignable". Deck screen and collections still need
+the network.
 
 ### Avatar Upload (`lib/avatarUpload.ts`)
 
