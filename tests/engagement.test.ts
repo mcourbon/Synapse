@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   addDailyCount, goalDaysReached, shiftDayKey, updateStreakOnStudy, effectiveStreak,
   masteryLevelUp, masteryBreakdown, reviewForecast, MAX_STREAK_FREEZES,
-  goalTarget, isGoalReached, parseCustomGoal, GOAL_ALL_DUE, selectDueCards, NO_NEW_CARDS_LIMIT, weekForecast,
+  goalTarget, isGoalReached, parseCustomGoal, GOAL_ALL_DUE, selectDueCards, NO_NEW_CARDS_LIMIT, weekForecast, weeklyActivity,
 } from '../utils/engagement.ts';
 import { ACHIEVEMENTS, newlyUnlocked, emptyAchievementContext } from '../utils/achievements.ts';
 
@@ -168,4 +168,14 @@ test('prévisions sur 7 jours : retards le premier jour, nouvelles cartes exclue
   assert.deepEqual(forecast.map(d => d.count), [2, 2, 0, 0, 0, 0, 1]);
   assert.equal(forecast[0].key, '2026-12-10');
   assert.equal(forecast[6].key, '2026-12-16');
+});
+
+test('historique : réponses regroupées par semaine du lundi, semaine en cours en dernier', () => {
+  const now = new Date(2026, 11, 10, 9); // jeudi 10 décembre
+  const weeks = weeklyActivity({ '2026-12-07': 5, '2026-12-10': 3, '2026-12-06': 4, '2026-11-30': 2, '2026-01-01': 99 }, now, 3);
+  assert.deepEqual(weeks, [
+    { key: '2026-11-23', count: 0 },
+    { key: '2026-11-30', count: 6 },
+    { key: '2026-12-07', count: 8 },
+  ]);
 });

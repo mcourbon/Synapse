@@ -17,6 +17,8 @@ import { masteryBreakdown, MasteryBreakdown } from '../utils/engagement';
 import { MASTERY_COLORS } from '../utils/cardMastery';
 import { cardMatches, normalizeText } from '../utils/cardFilter';
 import { cardTitle, isFiche } from '../utils/fiche';
+import { removeCardImage } from '../lib/cardImages';
+import RichText from '../components/RichText';
 
 // Couleurs hardcodées — module level (iOS safe, jamais dans StyleSheet inside component)
 const MAX_SEARCH_RESULTS = 50;
@@ -457,9 +459,9 @@ saveButton: {
         style={[styles.searchResult, { borderLeftColor: deck?.color || '#007AFF' }]}
         onPress={() => router.push({ pathname: '/deck/[id]', params: { id: item.deck_id, q: query.trim() } })}
       >
-        <Text style={styles.searchResultFront} numberOfLines={2}>{cardTitle({ front: item.front, back: item.back || "" })}</Text>
+        <Text style={styles.searchResultFront} numberOfLines={2}><RichText text={cardTitle({ front: item.front, back: item.back || "" })} /></Text>
         {!!item.back && !isFiche({ back: item.back }) && (
-          <Text style={styles.searchResultBack} numberOfLines={1}>{item.back}</Text>
+          <Text style={styles.searchResultBack} numberOfLines={1}><RichText text={item.back} /></Text>
         )}
         <Text style={styles.searchResultDeck} numberOfLines={1}>{deck?.name}</Text>
       </Pressable>
@@ -519,6 +521,13 @@ const handleDeleteDeck = async () => {
   setDeletingDeck(true);
 
   try {
+    // Images des cartes, retirées du stockage une fois les cartes supprimées
+    const { data: withImages } = await supabase
+      .from('cards')
+      .select('image_url')
+      .eq('deck_id', selectedDeck.id)
+      .not('image_url', 'is', null);
+
     // Supprimer d'abord toutes les cartes
     const { error: cardsError } = await supabase
       .from('cards')
@@ -526,6 +535,7 @@ const handleDeleteDeck = async () => {
       .eq('deck_id', selectedDeck.id);
 
     if (cardsError) throw cardsError;
+    (withImages || []).forEach((card: any) => removeCardImage(card.image_url));
 
     // Puis supprimer le deck
     const { error: deckError } = await supabase

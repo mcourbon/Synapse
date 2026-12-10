@@ -7,6 +7,8 @@ import { Card } from '../types/database';
 import { getCardMastery, difficultyToEasePercent } from '../utils/fsrs';
 import { MASTERY_COLORS, MASTERY_LABELS, formatNextReview } from '../utils/cardMastery';
 import { isFiche } from '../utils/fiche';
+import RichText from './RichText';
+import CardImage from './CardImage';
 
 interface CardStatsModalProps {
   visible: boolean;
@@ -231,12 +233,13 @@ export default function CardStatsModal({ visible, card, onClose }: CardStatsModa
                   <ScrollView style={styles.statsBody} contentContainerStyle={{ paddingBottom: 4 }} showsVerticalScrollIndicator={false} bounces={Platform.OS === 'ios'}>
                     {/* Aperçu front / back */}
                     <View style={styles.statsPreview}>
-                      <Text style={styles.statsPreviewFront}>{card.front}</Text>
+                      <CardImage uri={card.image_url} />
+                      <Text style={styles.statsPreviewFront}><RichText text={card.front} /></Text>
                       {/* Fiche : pas de verso, tout est déjà dans le recto */}
                       {!isFiche(card) && (
                         <>
                           <View style={styles.statsPreviewDivider} />
-                          <Text style={styles.statsPreviewBack}>{card.back}</Text>
+                          <Text style={styles.statsPreviewBack}><RichText text={card.back} /></Text>
                         </>
                       )}
                     </View>

@@ -40,6 +40,8 @@ import { Achievement } from '../utils/achievements';
 import { MASTERY_COLORS, MASTERY_LABELS } from '../utils/cardMastery';
 import { hapticSuccess, hapticTick } from '../utils/haptics';
 import { assignDirections, questionText, answerText } from '../utils/direction';
+import RichText from '../components/RichText';
+import CardImage from '../components/CardImage';
 
 /** Progression des cartes pendant une session (paliers franchis). */
 interface SessionProgress {
@@ -1462,9 +1464,10 @@ export default function Home() {
                           overScrollMode="never"
                           onContentSizeChange={() => ficheScrollRef.current?.scrollToEnd({ animated: true })}
                         >
+                          {mode === 'review' && <CardImage uri={currentCard?.image_url} />}
                           {currentFicheSteps.slice(0, revealedSteps).map((line, index) => (
                             <Animated.Text key={index} selectable={false} style={[index === 0 ? styles.cardText : styles.ficheLine, { color: textTint }]}>
-                              {line}
+                              <RichText text={line} />
                             </Animated.Text>
                           ))}
                         </ScrollView>
@@ -1491,8 +1494,9 @@ export default function Home() {
                           {mode === 'review' && currentCard?.reversed && (
                             <Ionicons name="swap-horizontal" size={18} color={theme.textSecondary} style={{ alignSelf: 'center', marginBottom: 6 }} />
                           )}
+                          {mode === 'review' && currentCard && !currentCard.reversed && <CardImage uri={currentCard.image_url} />}
                           <Animated.Text selectable={false} style={[styles.cardText, { color: textTint }]}>
-                            {mode === 'home' ? getCardTextMessage() : currentCard && questionText(currentCard)}
+                            <RichText text={mode === 'home' ? getCardTextMessage() : currentCard && questionText(currentCard)} />
                           </Animated.Text>
                           {mode === 'home' && !!getCardSubtitle() && (
                             <Text style={styles.homeSubtitle}>{getCardSubtitle()}</Text>
@@ -1510,7 +1514,10 @@ export default function Home() {
                               bounces={false}
                               overScrollMode="never"
                             >
-                              <Animated.Text selectable={false} style={[styles.cardText, { color: textTint }]}>{currentCard && answerText(currentCard)}</Animated.Text>
+                              {currentCard?.reversed && <CardImage uri={currentCard.image_url} />}
+                              <Animated.Text selectable={false} style={[styles.cardText, { color: textTint }]}>
+                                <RichText text={currentCard && answerText(currentCard)} />
+                              </Animated.Text>
                             </ScrollView>
                           </Animated.View>
                         )}

@@ -209,7 +209,26 @@ separate update, so a DB without the migration still works (engagement just stay
   so merely opening the app at night unlocks nothing.
 - **Reminders** (`lib/streakReminder.ts`): dated 20h notifications ("série en danger"),
   rescheduled on each home load; replaced the former iOS daily 19h reminder.
-- **Collections list**: a segmented mastery bar and "X % maîtrisé" per deck (`masteryBreakdown`).
+- **Collections list**: a segmented mastery bar (one green, three shades) and "X % maîtrisé" per deck (`masteryBreakdown`).
+- **Profile history** (`components/ActivityHistoryChart.tsx`, `weeklyActivity`): answers per week
+  (Monday-based) over the last 12 weeks, from `daily_counts` (`Engagement.dailyCounts`).
+- **Add buttons**: floating `+` bottom right everywhere: blue = add a card (home, deck screen),
+  green = add a collection (collections screen).
+
+### Card formatting and images
+
+- **Bold / italic** (`utils/richText.ts`): `**gras**`, `*italique*`, `***both***`, stored as-is in
+  `front`/`back` (no DB change). A star touching a letter or digit outside (`2*3*4`) stays text.
+  Render card text with `<RichText text=… />` (nested `Text`, inherits size and swipe tint);
+  the add/edit modals have B / I buttons next to each field label (`components/FormatButtons.tsx`,
+  `useFormatting` keeps the selection; the modals' ScrollViews need
+  `keyboardShouldPersistTaps="handled"` so the buttons work with the keyboard open).
+- **One image per card** (`cards.image_url`, public bucket `card-images`, path `{userId}/…`,
+  migration `20261211120000_card_images.sql`): picked in the add/edit modals
+  (`components/CardImageField.tsx`), uploaded on save (`lib/cardImages.ts`), removed from storage
+  when replaced, removed, or its card/collection is deleted. Shown with the question
+  (`components/CardImage.tsx`), with the answer when the card is reversed. Hidden in guest mode.
+  No resizing (expo-image-manipulator is native, would need a build): picker quality 0.6.
 
 ### Offline review (`lib/offline.ts`, `lib/offlineCache.ts`, `utils/pendingReviews.ts`)
 

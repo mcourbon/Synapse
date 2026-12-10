@@ -21,6 +21,10 @@ import AddDeckModal from './AddDeckModal';
 import CardTypeToggle from './CardTypeToggle';
 import { getDeckCardCount, MAX_CARDS_PER_DECK } from '../lib/deckLimits';
 import { CARD_TEXT_MAX_LENGTH, FICHE_MAX_LENGTH } from '../utils/fiche';
+import { useFormatting, LabelWithFormat } from './FormatButtons';
+import CardImageField, { CardImageValue } from './CardImageField';
+import { uploadCardImage, removeCardImage } from '../lib/cardImages';
+
 
 // Couleurs hardcodées — module level (iOS safe, jamais dans StyleSheet inside component)
 const staticStyles = StyleSheet.create({
@@ -71,6 +75,9 @@ export default function AddCardModal({
   const [loading, setLoading] = useState(false);
 
   const frontMaxLength = cardIsFiche ? FICHE_MAX_LENGTH : CARD_TEXT_MAX_LENGTH;
+  const frontFormat = useFormatting(front, setFront, frontMaxLength);
+  const backFormat = useFormatting(back, setBack, 300);
+  const [image, setImage] = useState<CardImageValue>(null);
   const canSave = !!front.trim() && front.length <= frontMaxLength && (cardIsFiche || !!back.trim());
 
   // États pour la sélection de deck (si deckId n'est pas fourni)
@@ -440,6 +447,9 @@ export default function AddCardModal({
         return;
       }
 
+      // Image choisie : envoyée d'abord, la carte garde son URL
+      const imageUrl = image && 'asset' in image ? await uploadCardImage(user.id, image.asset) : null;
+
       const { error } = await supabase
         .from('cards')
         .insert([
@@ -448,10 +458,12 @@ export default function AddCardModal({
             front: front.trim(),
             back: cardIsFiche ? '' : back.trim(),
             categories: categories.length > 0 ? categories : null,
+            ...(imageUrl ? { image_url: imageUrl } : {}),
           }
         ]);
 
       if (error) {
+        removeCardImage(imageUrl); // pas d'image orpheline dans le stockage
         throw error;
       }
 
@@ -468,6 +480,7 @@ export default function AddCardModal({
   const closeModal = () => {
     setFront('');
     setBack('');
+    setImage(null);
     setCardIsFiche(false);
     setCategories([]);
     setCurrentCategoryInput('');
@@ -554,7 +567,7 @@ export default function AddCardModal({
             </Pressable>
           </View>
 
-          <ScrollView style={styles.modalContent}>
+          <ScrollView style={styles.modalContent} keyboardShouldPersistTaps="handled">
             {/* Sélection de deck (seulement si deckId n'est pas fourni) */}
             {!deckId && (
               <View style={styles.inputGroup}>
@@ -614,8 +627,10 @@ export default function AddCardModal({
                 </View>
 
                 <View style={styles.inputGroup}>
-                  <Text style={styles.label}>{cardIsFiche ? 'Fiche' : 'Question'}</Text>
+                  <LabelWithFormat label={cardIsFiche ? 'Fiche' : 'Question'} labelStyle={styles.label} formatting={frontFormat} />
                   <TextInput
+                    ref={frontFormat.ref}
+                    onSelectionChange={frontFormat.onSelectionChange}
                     style={[styles.textInput, { outlineWidth: 0, borderColor: theme.primary }, cardIsFiche && { minHeight: 160 }]}
                     value={front}
                     onChangeText={setFront}
@@ -635,8 +650,10 @@ export default function AddCardModal({
 
                 {!cardIsFiche && (
                 <View style={styles.inputGroup}>
-                  <Text style={styles.label}>Réponse</Text>
+                  <LabelWithFormat label="Réponse" labelStyle={styles.label} formatting={backFormat} />
                   <TextInput
+                    ref={backFormat.ref}
+                    onSelectionChange={backFormat.onSelectionChange}
                     style={[styles.textInput, { outlineWidth: 0, borderColor: theme.primary }]}
                     value={back}
                     onChangeText={setBack}
@@ -652,6 +669,10 @@ export default function AddCardModal({
                   </Text>
                 </View>
                 )}
+
+                <View style={styles.inputGroup}>
+                  <CardImageField value={image} onChange={setImage} />
+                </View>
 
                 <View style={styles.inputGroup}>
                   <Text style={styles.label}>

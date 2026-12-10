@@ -12,6 +12,10 @@ import { Card } from '../types/database';
 import { useTheme } from '../contexts/ThemeContext';
 import CardTypeToggle from './CardTypeToggle';
 import { isFiche, CARD_TEXT_MAX_LENGTH, FICHE_MAX_LENGTH } from '../utils/fiche';
+import { useFormatting, LabelWithFormat } from './FormatButtons';
+import CardImageField, { CardImageValue } from './CardImageField';
+import { uploadCardImage, removeCardImage } from '../lib/cardImages';
+
 
 interface EditCardModalProps {
   /** Carte à modifier ; null = modal fermé. */
@@ -72,12 +76,14 @@ export default function EditCardModal({ card, deckId, onClose, onSaved, onError 
   const [currentCategoryInput, setCurrentCategoryInput] = useState('');
   const [existingCategories, setExistingCategories] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [image, setImage] = useState<CardImageValue>(null);
 
   // Ouverture : on repart de la carte, et on charge les catégories de la collection
   useEffect(() => {
     if (!card) return;
     setFront(card.front);
     setBack(card.back);
+    setImage(card.image_url ? { url: card.image_url } : null);
     setIsFicheCard(isFiche(card));
     setCategories(card.categories || []);
     setCurrentCategoryInput('');
@@ -98,6 +104,8 @@ export default function EditCardModal({ card, deckId, onClose, onSaved, onError 
     : 'Catégories récentes :';
 
   const frontMaxLength = isFicheCard ? FICHE_MAX_LENGTH : CARD_TEXT_MAX_LENGTH;
+  const frontFormat = useFormatting(front, setFront, frontMaxLength);
+  const backFormat = useFormatting(back, setBack, 300);
   const canSave = !!front.trim() && front.length <= frontMaxLength && (isFicheCard || !!back.trim());
 
   const addCategory = () => {
@@ -139,20 +147,34 @@ export default function EditCardModal({ card, deckId, onClose, onSaved, onError 
     }
 
     setSaving(true);
+    let uploadedUrl: string | null = null;
     try {
+      // Image : nouvelle (envoyée maintenant), inchangée, ou enlevée
+      const previousUrl = card.image_url ?? null;
+      if (image && 'asset' in image) {
+        const { data } = await supabase.auth.getUser();
+        if (!data.user) throw new Error('Connexion requise pour ajouter une image');
+        uploadedUrl = await uploadCardImage(data.user.id, image.asset);
+      }
+      const nextUrl = uploadedUrl ?? (image && 'url' in image ? image.url : null);
+
       const { error } = await supabase
         .from('cards')
         .update({
           front: front.trim(),
           back: isFicheCard ? '' : back.trim(),
           categories: categories.length > 0 ? categories : null,
+          ...(nextUrl !== previousUrl ? { image_url: nextUrl } : {}),
         })
         .eq('id', card.id);
       if (error) throw error;
+      // Ancienne image remplacée ou enlevée : on la retire du stockage
+      if (previousUrl && previousUrl !== nextUrl) removeCardImage(previousUrl);
 
       onClose();
       onSaved();
     } catch (error: any) {
+      removeCardImage(uploadedUrl); // envoyée mais carte pas enregistrée
       onError(error.message || 'Impossible de modifier la carte');
     } finally {
       setSaving(false);
@@ -372,15 +394,17 @@ export default function EditCardModal({ card, deckId, onClose, onSaved, onError 
             </Pressable>
           </View>
 
-          <ScrollView style={styles.modalContent}>
+          <ScrollView style={styles.modalContent} keyboardShouldPersistTaps="handled">
             {/* Formulaire */}
             <View style={styles.inputGroup}>
               <CardTypeToggle isFiche={isFicheCard} onChange={setIsFicheCard} />
             </View>
 
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>{isFicheCard ? 'Fiche' : 'Question'}</Text>
+              <LabelWithFormat label={isFicheCard ? 'Fiche' : 'Question'} labelStyle={styles.label} formatting={frontFormat} />
               <TextInput
+                ref={frontFormat.ref}
+                onSelectionChange={frontFormat.onSelectionChange}
                 style={[styles.textInput, { outlineWidth: 0, borderColor: theme.primary }, isFicheCard && { minHeight: 160 }]}
                 value={front}
                 onChangeText={setFront}
@@ -400,8 +424,10 @@ export default function EditCardModal({ card, deckId, onClose, onSaved, onError 
 
             {!isFicheCard && (
               <View style={styles.inputGroup}>
-                <Text style={styles.label}>Réponse</Text>
+                <LabelWithFormat label="Réponse" labelStyle={styles.label} formatting={backFormat} />
                 <TextInput
+                  ref={backFormat.ref}
+                  onSelectionChange={backFormat.onSelectionChange}
                   style={[styles.textInput, { outlineWidth: 0, borderColor: theme.primary }]}
                   value={back}
                   onChangeText={setBack}
@@ -417,6 +443,10 @@ export default function EditCardModal({ card, deckId, onClose, onSaved, onError 
                 </Text>
               </View>
             )}
+
+            <View style={styles.inputGroup}>
+              <CardImageField value={image} onChange={setImage} />
+            </View>
 
             <View style={styles.inputGroup}>
               <Text style={styles.label}>

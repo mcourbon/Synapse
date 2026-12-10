@@ -30,6 +30,8 @@ export interface Card {
   // Relation avec le deck
   decks?: Deck;
   categories?: string[];
+  // Image de la carte (bucket card-images), affichée avec la question
+  image_url?: string | null;
   // Client uniquement, jamais écrit en base : carte posée à l'envers dans cette session
   reversed?: boolean;
 }

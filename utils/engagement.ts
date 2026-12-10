@@ -301,3 +301,35 @@ export function weekForecast(cards: DueFields[], now: Date = new Date(), days: n
   }
   return result;
 }
+
+// ---- Historique : réponses par semaine ----
+
+export interface WeekActivity {
+  /** Lundi de la semaine (clé YYYY-MM-DD locale) */
+  key: string;
+  count: number;
+}
+
+/**
+ * Réponses par semaine (lundi -> dimanche) sur les `weeks` dernières semaines, la plus
+ * ancienne d'abord ; la dernière est la semaine en cours. Source : daily_counts (120 jours).
+ */
+export function weeklyActivity(
+  counts: Record<string, number> | null | undefined,
+  now: Date = new Date(),
+  weeks: number = 12
+): WeekActivity[] {
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const result: WeekActivity[] = [];
+  for (let w = weeks - 1; w >= 0; w--) {
+    const start = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() - 7 * w);
+    let count = 0;
+    for (let d = 0; d < 7; d++) {
+      const day = new Date(start.getFullYear(), start.getMonth(), start.getDate() + d);
+      count += counts?.[toLocalDateKey(day)] || 0;
+    }
+    result.push({ key: toLocalDateKey(start), count });
+  }
+  return result;
+}

@@ -61,6 +61,8 @@ export interface Engagement {
   newCardsPerDay: number;
   /** Nouvelles cartes déjà introduites aujourd'hui. */
   newToday: number;
+  /** Réponses par jour local (120 derniers jours), pour l'historique du profil. */
+  dailyCounts: Record<string, number>;
 }
 
 /** Objectif enregistré en base (0 = "finir mes cartes", pas "aucun objectif"). */
@@ -83,6 +85,7 @@ export const EMPTY_ENGAGEMENT: Engagement = {
   dueRemaining: 0,
   newCardsPerDay: DEFAULT_NEW_CARDS_PER_DAY,
   newToday: 0,
+  dailyCounts: {},
 };
 
 export class StatsTracker {
@@ -235,6 +238,7 @@ export class StatsTracker {
       dueRemaining: 0,
       newCardsPerDay: storedNewLimit(stats.new_cards_per_day),
       newToday: stats.daily_new_counts?.[today] || 0,
+      dailyCounts: stats.daily_counts || {},
     };
   }
 

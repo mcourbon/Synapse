@@ -18,10 +18,11 @@ import ConfirmModal from '../components/ConfirmModal';
 import ImportCsvModal from '../components/ImportCsvModal';
 import ToggleSwitch from '../components/ToggleSwitch';
 import ReviewForecastChart from '../components/ReviewForecastChart';
+import ActivityHistoryChart from '../components/ActivityHistoryChart';
 import { enableReviewReminders, disableReviewReminders, areReviewRemindersEnabled } from '../lib/notifications';
 import { Engagement, EMPTY_ENGAGEMENT } from '../lib/statsTracker';
 import { ACHIEVEMENTS } from '../utils/achievements';
-import { weekForecast, type DayForecast, NEW_CARDS_PER_DAY_OPTIONS, NO_NEW_CARDS_LIMIT, DAILY_GOAL_OPTIONS, GOAL_ALL_DUE, MAX_CUSTOM_GOAL, MIN_CUSTOM_GOAL, parseCustomGoal } from '../utils/engagement';
+import { weekForecast, weeklyActivity, type DayForecast, NEW_CARDS_PER_DAY_OPTIONS, NO_NEW_CARDS_LIMIT, DAILY_GOAL_OPTIONS, GOAL_ALL_DUE, MAX_CUSTOM_GOAL, MIN_CUSTOM_GOAL, parseCustomGoal } from '../utils/engagement';
 
 export default function Profile() {
   const { user, signOut } = useAuth();
@@ -735,6 +736,11 @@ avatarPlaceholder: {
                 value={stats.bestAnswerStreak}
                 label="Plus longue streak"
               />
+
+<View style={dynamicStyles.fullWidthCard}>
+  <Text style={dynamicStyles.statSectionTitle}>Historique</Text>
+  <ActivityHistoryChart weeks={weeklyActivity(engagement.dailyCounts)} />
+</View>
 
 {forecast.length > 0 && (
   <View style={dynamicStyles.fullWidthCard}>

@@ -17,6 +17,9 @@ import { MASTERY_COLORS, MASTERY_LABELS, formatNextReview } from '../../utils/ca
 import { isFiche, ficheSteps, cardTitle } from '../../utils/fiche';
 import { assignDirections, questionText, answerText, canReverse } from '../../utils/direction';
 import ToggleSwitch from '../../components/ToggleSwitch';
+import { removeCardImage } from '../../lib/cardImages';
+import RichText from '../../components/RichText';
+import CardImage from '../../components/CardImage';
 import { logError } from '../../lib/logger';
 import { filterAndSortCards, cardCategories, CARD_SORT_LABELS, type CardSort } from '../../utils/cardFilter';
 import ProfessionalProgressCircle from '../../components/ProfessionalProgressCircle';
@@ -36,11 +39,6 @@ const staticStyles = StyleSheet.create({
   badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
   badgeText: { fontSize: 11, fontWeight: '600', color: '#fff' },
   reviewButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  addButtonText: {
     color: '#fff',
     fontSize: 16,
     fontWeight: 'bold',
@@ -285,20 +283,26 @@ titleUnderline: {
     borderRadius: 12,
     gap: 8,
   },
-  addButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
+  fab: {
+    position: 'absolute',
+    bottom: 30,
+    right: 30,
+    width: 56,
+    height: 56,
+    borderRadius: 16,
+    backgroundColor: theme.primary,
     justifyContent: 'center',
-    backgroundColor: theme.success,
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-    borderRadius: 12,
-    gap: 8,
+    alignItems: 'center',
+    shadowColor: theme.shadow,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4.65,
+    elevation: 8,
   },
   listContainer: {
     padding: 20,
     paddingTop: 8,
+    paddingBottom: 110, // la dernière carte ne passe pas sous le bouton flottant
   },
   listTools: {
     paddingHorizontal: 20,
@@ -1166,6 +1170,7 @@ titleUnderline: {
         .delete()
         .eq('id', selectedCard.id);
 
+      if (!error) removeCardImage(selectedCard.image_url);
       if (error) {
         throw error;
       }
@@ -1221,7 +1226,9 @@ titleUnderline: {
       >
         <View style={styles.cardContent}>
           <Text style={styles.cardFront} numberOfLines={2}>
-            {cardTitle(item)}
+            {!!item.image_url && <Ionicons name="image-outline" size={15} color={theme.textSecondary} />}
+            {!!item.image_url && ' '}
+            <RichText text={cardTitle(item)} />
           </Text>
           {isFiche(item) ? (
             <Text style={[styles.cardBack, styles.ficheBadge]} numberOfLines={1}>
@@ -1229,7 +1236,7 @@ titleUnderline: {
             </Text>
           ) : (
             <Text style={styles.cardBack} numberOfLines={2}>
-              {item.back}
+              <RichText text={item.back} />
             </Text>
           )}
           {item.categories && item.categories.length > 0 && (
@@ -1370,10 +1377,6 @@ titleUnderline: {
             </Text>
           </Pressable>
         )}
-        <Pressable style={styles.addButton} onPress={() => { setEditMode(false); setShowAddModal(true); }}>
-          <Ionicons name="add" size={24} color="#fff" />
-          <Text style={staticStyles.addButtonText}>Ajouter</Text>
-        </Pressable>
       </View>
 
       {/* Liste des cartes */}
@@ -1460,6 +1463,16 @@ titleUnderline: {
           />
         </>
       )}
+
+        {/* Ajout de carte : bouton flottant bleu, comme sur l'accueil (bleu = carte,
+            vert = collection sur l'écran Collections) */}
+        <Pressable
+          style={styles.fab}
+          onPress={() => { setEditMode(false); setShowAddModal(true); }}
+          accessibilityLabel="Ajouter une carte"
+        >
+          <Ionicons name="add" size={28} color="#fff" />
+        </Pressable>
       </View>
       ) : (
       <View style={styles.mainContent}>
@@ -1532,9 +1545,10 @@ titleUnderline: {
                         overScrollMode="never"
                         onContentSizeChange={() => ficheScrollRef.current?.scrollToEnd({ animated: true })}
                       >
+                        <CardImage uri={trainingCard.image_url} />
                         {trainingFicheSteps.slice(0, revealedSteps).map((line, index) => (
                           <Animated.Text key={index} selectable={false} style={[index === 0 ? styles.cardText : styles.ficheLine, { color: textTint }]}>
-                            {line}
+                            <RichText text={line} />
                           </Animated.Text>
                         ))}
                       </ScrollView>
@@ -1561,8 +1575,9 @@ titleUnderline: {
                         {trainingCard.reversed && (
                           <Ionicons name="swap-horizontal" size={18} color={theme.textSecondary} style={{ alignSelf: 'center', marginBottom: 6 }} />
                         )}
+                        {!trainingCard.reversed && <CardImage uri={trainingCard.image_url} />}
                         <Animated.Text selectable={false} style={[styles.cardText, { color: textTint }]}>
-                          {questionText(trainingCard)}
+                          <RichText text={questionText(trainingCard)} />
                         </Animated.Text>
                       </ScrollView>
                     </View>
@@ -1585,8 +1600,9 @@ titleUnderline: {
                           bounces={false}
                           overScrollMode="never"
                         >
+                          {trainingCard.reversed && <CardImage uri={trainingCard.image_url} />}
                           <Animated.Text selectable={false} style={[styles.cardText, { color: textTint }]}>
-                            {answerText(trainingCard)}
+                            <RichText text={answerText(trainingCard)} />
                           </Animated.Text>
                         </ScrollView>
                       </Animated.View>
