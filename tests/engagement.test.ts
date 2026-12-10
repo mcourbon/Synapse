@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   addDailyCount, goalDaysReached, shiftDayKey, updateStreakOnStudy, effectiveStreak,
   masteryLevelUp, masteryBreakdown, reviewForecast, MAX_STREAK_FREEZES,
-  goalTarget, isGoalReached, parseCustomGoal, GOAL_ALL_DUE,
+  goalTarget, isGoalReached, parseCustomGoal, GOAL_ALL_DUE, selectDueCards, NO_NEW_CARDS_LIMIT, weekForecast,
 } from '../utils/engagement.ts';
 import { ACHIEVEMENTS, newlyUnlocked, emptyAchievementContext } from '../utils/achievements.ts';
 
@@ -132,4 +132,38 @@ test('badges secrets liés à l\'heure et à la date', () => {
   assert.deepEqual(newlyUnlocked(review(new Date(2026, 11, 25, 14)), {}).map(a => a.id), ['joyeux_noel']);
   // Ouvrir l'app à 2 h du matin sans réviser ne débloque rien
   assert.deepEqual(newlyUnlocked(emptyAchievementContext(new Date(2026, 5, 1, 2)), {}), []);
+});
+
+test('nouvelles cartes : limitées par jour, les plus anciennes d\'abord', () => {
+  const due = (v: string | null | undefined) => !v || v <= '2026-12-10';
+  const cards = [
+    { id: 'r1', last_reviewed: '2026-12-01', stability: 3, next_review: '2026-12-09' },
+    { id: 'r2', last_reviewed: '2026-12-01', stability: 9, next_review: '2026-12-20' },
+    { id: 'n3', created_at: '2026-12-03', next_review: null },
+    { id: 'n1', created_at: '2026-12-01', next_review: null },
+    { id: 'n2', created_at: '2026-12-02', next_review: null },
+  ];
+  const ids = (list: { id: string }[]) => list.map(c => c.id);
+  assert.deepEqual(ids(selectDueCards(cards, due, 2, 0)), ['r1', 'n1', 'n2']);
+  assert.deepEqual(ids(selectDueCards(cards, due, 2, 1)), ['r1', 'n1']);
+  assert.deepEqual(ids(selectDueCards(cards, due, 2, 5)), ['r1']);
+  assert.deepEqual(ids(selectDueCards(cards, due, NO_NEW_CARDS_LIMIT, 99)), ['r1', 'n3', 'n1', 'n2']);
+});
+
+test('prévisions sur 7 jours : retards le premier jour, nouvelles cartes exclues', () => {
+  const now = new Date(2026, 11, 10, 9, 0);
+  const at = (d: number, h = 12) => new Date(2026, 11, d, h).toISOString();
+  const seen = { last_reviewed: at(1), stability: 2 };
+  const forecast = weekForecast([
+    { ...seen, next_review: at(5) },  // en retard -> aujourd'hui
+    { ...seen, next_review: at(10) },
+    { ...seen, next_review: at(11) },
+    { ...seen, next_review: at(11, 23) },
+    { ...seen, next_review: at(16) },
+    { ...seen, next_review: at(17) }, // au-delà des 7 jours
+    { next_review: null },            // nouvelle
+  ], now);
+  assert.deepEqual(forecast.map(d => d.count), [2, 2, 0, 0, 0, 0, 1]);
+  assert.equal(forecast[0].key, '2026-12-10');
+  assert.equal(forecast[6].key, '2026-12-16');
 });

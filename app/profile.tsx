@@ -17,10 +17,11 @@ import StatTile from '../components/StatTile';
 import ConfirmModal from '../components/ConfirmModal';
 import ImportCsvModal from '../components/ImportCsvModal';
 import ToggleSwitch from '../components/ToggleSwitch';
+import ReviewForecastChart from '../components/ReviewForecastChart';
 import { enableReviewReminders, disableReviewReminders, areReviewRemindersEnabled } from '../lib/notifications';
 import { Engagement, EMPTY_ENGAGEMENT } from '../lib/statsTracker';
 import { ACHIEVEMENTS } from '../utils/achievements';
-import { DAILY_GOAL_OPTIONS, GOAL_ALL_DUE, MAX_CUSTOM_GOAL, MIN_CUSTOM_GOAL, parseCustomGoal } from '../utils/engagement';
+import { weekForecast, type DayForecast, NEW_CARDS_PER_DAY_OPTIONS, NO_NEW_CARDS_LIMIT, DAILY_GOAL_OPTIONS, GOAL_ALL_DUE, MAX_CUSTOM_GOAL, MIN_CUSTOM_GOAL, parseCustomGoal } from '../utils/engagement';
 
 export default function Profile() {
   const { user, signOut } = useAuth();
@@ -44,10 +45,21 @@ export default function Profile() {
   const [engagement, setEngagement] = useState<Engagement>(EMPTY_ENGAGEMENT);
   // Saisie de l'objectif personnalisé (null = fermée)
   const [customGoalText, setCustomGoalText] = useState<string | null>(null);
+  const [forecast, setForecast] = useState<DayForecast[]>([]);
 
   useFocusEffect(
     useCallback(() => {
-      if (user) StatsTracker.getEngagement(user.id).then(setEngagement);
+      if (!user) return;
+      StatsTracker.getEngagement(user.id).then(setEngagement);
+      // Révisions des 7 prochains jours
+      supabase
+        .from('cards')
+        .select('next_review, last_reviewed, stability, decks!inner(user_id)')
+        .eq('decks.user_id', user.id)
+        .then(({ data, error }) => {
+          if (error) logError('Profile.forecast', error);
+          else setForecast(weekForecast((data || []) as any[]));
+        });
     }, [user])
   );
 
@@ -62,6 +74,17 @@ export default function Profile() {
     }
     setCustomGoalText(null);
     handleChangeDailyGoal(goal);
+  };
+
+  const handleChangeNewCardsPerDay = async (limit: number) => {
+    if (!user || limit === engagement.newCardsPerDay) return;
+    const previous = engagement;
+    setEngagement({ ...engagement, newCardsPerDay: limit });
+    const saved = await StatsTracker.setNewCardsPerDay(user.id, limit);
+    if (!saved) {
+      setEngagement(previous);
+      Alert.alert('Erreur', "Impossible d'enregistrer le réglage. Réessaie plus tard.");
+    }
   };
 
   const handleChangeDailyGoal = async (goal: number) => {
@@ -704,6 +727,13 @@ avatarPlaceholder: {
                 label="Plus longue streak"
               />
 
+{forecast.length > 0 && (
+  <View style={dynamicStyles.fullWidthCard}>
+    <Text style={dynamicStyles.statSectionTitle}>Révisions à venir</Text>
+    <ReviewForecastChart forecast={forecast} />
+  </View>
+)}
+
 {/* Répartition des réponses */}
 <View style={dynamicStyles.fullWidthCard}>
   <Text style={dynamicStyles.statSectionTitle}>Répartition des réponses</Text>
@@ -825,6 +855,37 @@ avatarPlaceholder: {
                 </Text>
               )}
             </View>
+
+            {/* Seulement pour "finir mes cartes" : combien de nouvelles cartes l'objectif exige */}
+            {engagement.dailyGoal === GOAL_ALL_DUE && (
+            <View style={[dynamicStyles.settingItem, dynamicStyles.goalSetting]}>
+              <View style={styles.settingLeft}>
+                <Ionicons name="sparkles-outline" size={24} color={theme.textSecondary} />
+                <Text style={dynamicStyles.settingText}>Nouvelles cartes dans l'objectif</Text>
+              </View>
+              <View style={dynamicStyles.goalChips}>
+                {NEW_CARDS_PER_DAY_OPTIONS.map(limit => {
+                  const active = limit === engagement.newCardsPerDay;
+                  return (
+                    <Pressable
+                      key={limit}
+                      style={[dynamicStyles.goalChip, active && dynamicStyles.goalChipActive]}
+                      onPress={() => handleChangeNewCardsPerDay(limit)}
+                    >
+                      <Text style={[dynamicStyles.goalChipText, active && styles.goalChipTextActive]}>
+                        {limit === NO_NEW_CARDS_LIMIT ? '∞' : limit}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Text style={dynamicStyles.goalHint}>
+                {engagement.newCardsPerDay === NO_NEW_CARDS_LIMIT
+                  ? "Toutes tes cartes jamais révisées comptent dans l'objectif."
+                  : `L'objectif compte tes cartes à revoir et ${engagement.newCardsPerDay} nouvelles cartes au maximum par jour. Tu peux en faire plus : elles restent disponibles et comptent en bonus.`}
+              </Text>
+            </View>
+            )}
 
             <Pressable
               style={dynamicStyles.settingItem}

@@ -174,11 +174,23 @@ separate update, so a DB without the migration still works (engagement just stay
   `reviewScopeDeckId:<userId>`); the home tinycard, counts and review queue follow it.
 - **Daily goal ring** (`components/DailyGoalRing.tsx`) in the home top bar, which opens `/achievements`.
   Goal = presets 10/20/30/50, a custom number (1-500), or `GOAL_ALL_DUE` (`daily_goal = 0`,
-  "Finir mes cartes": reached when no card is due across all collections, new cards included).
+  "Finir mes cartes": reached when no card counted by the goal is still due across all collections: seen due
+  cards plus new cards within the quota below).
   Always go through `goalTarget()` / `isGoalReached()`, never `todayCount >= dailyGoal`.
   `Engagement.dueRemaining` is only known on the home screen (it reads the cards) and is
   decremented in-session when a known card leaves today. Days the "all due" goal was met are
   stored in `goal_days` (migration `20261210120000_goal_days.sql`, written in its own update).
+- **New cards in the goal** (`new_cards_per_day`, default 20, 0 = no limit; `daily_new_counts`,
+  migration `20261210150000_new_cards_per_day.sql`): NOT a review limit, every due card stays
+  reviewable. It only caps how many never-reviewed cards (`isNewCard`) the "Finir mes cartes"
+  goal requires: `dueRemaining = selectDueCards(...).length` (seen due cards + new ones within
+  the day's quota). New cards beyond the quota are bonus and don't decrement `dueRemaining`.
+  Setting shown in the profile only when the goal is `GOAL_ALL_DUE`.
+- **Profile forecast** (`components/ReviewForecastChart.tsx`, `weekForecast`): already-seen
+  cards due each of the next 7 days (overdue counted today, new cards excluded).
+- **Search / sort / tags** (`utils/cardFilter.ts`): deck screen has a search box, a sort menu
+  and category chips; the collections screen searches every card (accent-insensitive) and
+  opens the deck with `?q=` prefilled.
 - **Streak freeze**: one is earned every 7 consecutive days (max 2); missed days are covered
   automatically on the next study day if enough freezes remain (`updateStreakOnStudy`).
 - **In-session feedback**: `components/ReviewPop.tsx` for card level-ups ("↑ Maîtrisée") and combo

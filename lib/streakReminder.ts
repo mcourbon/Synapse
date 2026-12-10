@@ -32,8 +32,11 @@ function plural(n: number, word: string): string {
 /** Texte du rappel de ce soir, ou null si rien à rappeler (objectif atteint). */
 export function todayReminderText(engagement: Engagement, dueCount: number): string | null {
   const { todayCount, dailyGoal, streak, studiedToday } = engagement;
-  if (isGoalReached(dailyGoal, todayCount, dueCount)) return null;
-  const remaining = goalTarget(dailyGoal, todayCount, dueCount) - todayCount;
+  // dueRemaining : ce qui reste pour l'objectif (nouvelles cartes dans la limite du jour) ;
+  // dueCount : tout ce qui est révisable, pour "N cartes t'attendent"
+  const { dueRemaining } = engagement;
+  if (isGoalReached(dailyGoal, todayCount, dueRemaining)) return null;
+  const remaining = goalTarget(dailyGoal, todayCount, dueRemaining) - todayCount;
   if (!studiedToday && streak > 0) {
     return `🔥 Ta série de ${plural(streak, 'jour')} s'arrête à minuit ! ${dueCount > 0 ? `${plural(dueCount, 'carte')} t'attendent.` : ''}`.trim();
   }

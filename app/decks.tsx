@@ -15,8 +15,14 @@ import { useCallback } from 'react';
 import { useTheme } from '../contexts/ThemeContext';
 import { masteryBreakdown, MasteryBreakdown } from '../utils/engagement';
 import { MASTERY_COLORS } from '../utils/cardMastery';
+import { cardMatches, normalizeText } from '../utils/cardFilter';
+import { cardTitle, isFiche } from '../utils/fiche';
 
 // Couleurs hardcodées — module level (iOS safe, jamais dans StyleSheet inside component)
+const MAX_SEARCH_RESULTS = 50;
+
+type SearchCard = { id: string; deck_id: string; front: string; back: string | null; categories: string[] | null };
+
 const staticStyles = StyleSheet.create({
   addCollectionButtonText: {
     color: '#fff',
@@ -69,6 +75,9 @@ export default function Decks() {
   const [decks, setDecks] = useState<Deck[]>([]);
   // Progression (maîtrise des cartes) de chaque collection, par id
   const [progress, setProgress] = useState<Record<string, MasteryBreakdown>>({});
+  // Recherche dans toutes les collections (textes des cartes chargés avec la progression)
+  const [searchCards, setSearchCards] = useState<SearchCard[]>([]);
+  const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
   const router = useRouter();
@@ -150,6 +159,61 @@ export default function Decks() {
     },
     listContainer: {
       padding: 20,
+    },
+    searchBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: theme.surface,
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      marginHorizontal: 20,
+      marginBottom: 4,
+      borderWidth: 1,
+      borderColor: theme.border,
+    },
+    searchInput: {
+      flex: 1,
+      paddingVertical: 10,
+      paddingHorizontal: 8,
+      fontSize: 15,
+      color: theme.text,
+    },
+    searchSection: {
+      fontSize: 13,
+      fontWeight: '700',
+      color: theme.textSecondary,
+      textTransform: 'uppercase',
+      marginBottom: 10,
+      marginTop: 4,
+    },
+    searchResult: {
+      backgroundColor: theme.surface,
+      padding: 14,
+      borderRadius: 12,
+      marginBottom: 10,
+      borderLeftWidth: 6,
+    },
+    searchResultFront: {
+      fontSize: 15,
+      fontWeight: '600',
+      color: theme.text,
+    },
+    searchResultBack: {
+      fontSize: 14,
+      color: theme.textSecondary,
+      marginTop: 2,
+    },
+    searchResultDeck: {
+      fontSize: 12,
+      color: theme.textSecondary,
+      marginTop: 6,
+      fontWeight: '600',
+    },
+    searchEmpty: {
+      textAlign: 'center',
+      color: theme.textSecondary,
+      fontSize: 15,
+      marginTop: 30,
     },
     deckCard: {
       backgroundColor: theme.surface,
@@ -362,7 +426,7 @@ saveButton: {
     if (!user) return;
     const { data, error } = await supabase
       .from('cards')
-      .select('deck_id, stability, difficulty, lapses, decks!inner(user_id)')
+      .select('id, deck_id, front, back, categories, stability, difficulty, lapses, decks!inner(user_id)')
       .eq('decks.user_id', user.id);
     if (error || !data) {
       if (error) logError('Decks.fetchProgress', error);
@@ -373,7 +437,35 @@ saveButton: {
     const next: Record<string, MasteryBreakdown> = {};
     for (const [deckId, cards] of Object.entries(byDeck)) next[deckId] = masteryBreakdown(cards);
     setProgress(next);
+    setSearchCards(data.map((card: any) => ({
+      id: card.id, deck_id: card.deck_id, front: card.front, back: card.back, categories: card.categories,
+    })));
   }
+
+  const searching = query.trim().length > 0;
+  const deckById = new Map(decks.map(deck => [deck.id, deck]));
+  const matchingDecks = searching
+    ? decks.filter(deck => normalizeText(deck.name).includes(normalizeText(query)))
+    : decks;
+  const matchingCards = searching
+    ? searchCards.filter(card => deckById.has(card.deck_id) && cardMatches(card, query)).slice(0, MAX_SEARCH_RESULTS)
+    : [];
+
+  const renderSearchCard = ({ item }: { item: SearchCard }) => {
+    const deck = deckById.get(item.deck_id);
+    return (
+      <Pressable
+        style={[styles.searchResult, { borderLeftColor: deck?.color || '#007AFF' }]}
+        onPress={() => router.push({ pathname: '/deck/[id]', params: { id: item.deck_id, q: query.trim() } })}
+      >
+        <Text style={styles.searchResultFront} numberOfLines={2}>{cardTitle({ front: item.front, back: item.back || "" })}</Text>
+        {!!item.back && !isFiche({ back: item.back }) && (
+          <Text style={styles.searchResultBack} numberOfLines={1}>{item.back}</Text>
+        )}
+        <Text style={styles.searchResultDeck} numberOfLines={1}>{deck?.name}</Text>
+      </Pressable>
+    );
+  };
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
   setToast({ visible: true, message, type });
@@ -582,6 +674,26 @@ const handleDeleteDeck = async () => {
               </Text>
             </View>
 
+            {decks.length > 0 && (
+              <View style={styles.searchBox}>
+                <Ionicons name="search" size={18} color={theme.textSecondary} />
+                <TextInput
+                  style={styles.searchInput}
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder="Rechercher dans toutes les cartes"
+                  placeholderTextColor={theme.textSecondary}
+                  returnKeyType="search"
+                  autoCorrect={false}
+                />
+                {searching && (
+                  <Pressable onPress={() => setQuery('')} hitSlop={8} accessibilityLabel="Effacer la recherche">
+                    <Ionicons name="close-circle" size={18} color={theme.textSecondary} />
+                  </Pressable>
+                )}
+              </View>
+            )}
+
             {/* Bouton ajouter */}
 <View style={styles.addButtonContainer}>
     <Pressable
@@ -601,6 +713,33 @@ const handleDeleteDeck = async () => {
                 Créez-en une pour commencer !
               </Text>
             </View>
+          ) : searching ? (
+            <FlatList
+              data={matchingCards}
+              renderItem={renderSearchCard}
+              keyExtractor={(item) => item.id}
+              contentContainerStyle={styles.listContainer}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              ListHeaderComponent={
+                <>
+                  {matchingDecks.length > 0 && (
+                    <>
+                      <Text style={styles.searchSection}>Collections</Text>
+                      {matchingDecks.map(deck => <View key={deck.id}>{renderDeck({ item: deck })}</View>)}
+                    </>
+                  )}
+                  {matchingCards.length > 0 && (
+                    <Text style={styles.searchSection}>
+                      Cartes{matchingCards.length >= MAX_SEARCH_RESULTS ? ` (${MAX_SEARCH_RESULTS} premières)` : ''}
+                    </Text>
+                  )}
+                </>
+              }
+              ListEmptyComponent={
+                matchingDecks.length === 0 ? <Text style={styles.searchEmpty}>Aucun résultat.</Text> : null
+              }
+            />
           ) : (
             <FlatList
               data={decks}

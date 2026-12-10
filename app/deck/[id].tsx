@@ -1,4 +1,4 @@
-import { View, Text, StyleSheet, FlatList, Pressable, Modal, ScrollView, Animated, BackHandler, Platform, useWindowDimensions } from 'react-native';
+import { View, Text, StyleSheet, FlatList, Pressable, Modal, ScrollView, Animated, BackHandler, Platform, useWindowDimensions, TextInput } from 'react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,6 +15,7 @@ import CardStatsModal from '../../components/CardStatsModal';
 import { getCardMastery, difficultyToEasePercent } from '../../utils/fsrs';
 import { MASTERY_COLORS, MASTERY_LABELS, formatNextReview } from '../../utils/cardMastery';
 import { isFiche, ficheSteps, cardTitle } from '../../utils/fiche';
+import { filterAndSortCards, cardCategories, CARD_SORT_LABELS, type CardSort } from '../../utils/cardFilter';
 import ProfessionalProgressCircle from '../../components/ProfessionalProgressCircle';
 import AnimatedSuccessIcon from '../../components/AnimatedSuccessIcon';
 import StreakFlame from '../../components/StreakFlame';
@@ -25,6 +26,9 @@ import SessionSummary, { SessionResults, startSummaryAnimation } from '../../com
 
 // Couleurs hardcodées — module level (iOS safe, jamais dans StyleSheet inside component)
 const staticStyles = StyleSheet.create({
+  chipTextActive: {
+    color: '#fff',
+  },
   badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
   badgeText: { fontSize: 11, fontWeight: '600', color: '#fff' },
   reviewButtonText: {
@@ -56,6 +60,12 @@ export default function DeckDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [deck, setDeck] = useState<Deck | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
+  // Recherche, tri et filtre par catégorie de la liste (mode liste seulement)
+  const params = useLocalSearchParams<{ q?: string }>();
+  const [query, setQuery] = useState(typeof params.q === 'string' ? params.q : '');
+  const [sort, setSort] = useState<CardSort>('recent');
+  const [category, setCategory] = useState<string | null>(null);
+  const [showSortMenu, setShowSortMenu] = useState(false);
   const [loading, setLoading] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showDeleteCardConfirm, setShowDeleteCardConfirm] = useState(false);
@@ -262,6 +272,83 @@ titleUnderline: {
   },
   listContainer: {
     padding: 20,
+    paddingTop: 8,
+  },
+  listTools: {
+    paddingHorizontal: 20,
+    gap: 10,
+  },
+  searchRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  searchBox: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: theme.surface,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: theme.border,
+  },
+  searchInput: {
+    flex: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    fontSize: 15,
+    color: theme.text,
+  },
+  sortButton: {
+    width: 46,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: theme.surface,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: theme.border,
+  },
+  sortMenu: {
+    backgroundColor: theme.surface,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: theme.border,
+    overflow: 'hidden',
+  },
+  sortOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+  },
+  sortOptionText: {
+    fontSize: 15,
+    color: theme.text,
+  },
+  categoryChip: {
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: theme.border,
+    backgroundColor: theme.surface,
+    marginRight: 8,
+  },
+  categoryChipActive: {
+    backgroundColor: theme.primary,
+    borderColor: theme.primary,
+  },
+  categoryChipText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: theme.text,
+  },
+  noResult: {
+    textAlign: 'center',
+    color: theme.textSecondary,
+    fontSize: 15,
+    marginTop: 30,
   },
   cardItem: {
     backgroundColor: theme.surface,
@@ -1063,6 +1150,14 @@ titleUnderline: {
     setShowDeleteCardConfirm(true);
   };
 
+  const categories = cardCategories(cards);
+  const visibleCards = filterAndSortCards(cards, {
+    query,
+    sort,
+    // Catégorie disparue (dernière carte modifiée ou supprimée) : plus de filtre
+    category: category && categories.includes(category) ? category : null,
+  });
+
   const renderCard = ({ item }: { item: Card }) => {
     const mastery = getCardMastery(
       item.stability,
@@ -1205,6 +1300,7 @@ titleUnderline: {
           <Text style={styles.deckDescription}>{deck.description}</Text>
         )}
         <Text style={styles.deckStats}>
+          {visibleCards.length !== cards.length ? `${visibleCards.length} sur ` : ''}
           {cards.length} carte{cards.length > 1 ? 's' : ''}
         </Text>
       </View>
@@ -1233,13 +1329,79 @@ titleUnderline: {
           </Text>
         </View>
       ) : (
-        <FlatList
-          data={cards}
-          renderItem={renderCard}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.listContainer}
-          showsVerticalScrollIndicator={false}
-        />
+        <>
+          <View style={styles.listTools}>
+            <View style={styles.searchRow}>
+              <View style={styles.searchBox}>
+                <Ionicons name="search" size={18} color={theme.textSecondary} />
+                <TextInput
+                  style={styles.searchInput}
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder="Rechercher une carte"
+                  placeholderTextColor={theme.textSecondary}
+                  returnKeyType="search"
+                  autoCorrect={false}
+                />
+                {query.length > 0 && (
+                  <Pressable onPress={() => setQuery('')} hitSlop={8} accessibilityLabel="Effacer la recherche">
+                    <Ionicons name="close-circle" size={18} color={theme.textSecondary} />
+                  </Pressable>
+                )}
+              </View>
+              <Pressable
+                style={styles.sortButton}
+                onPress={() => setShowSortMenu(!showSortMenu)}
+                accessibilityLabel={`Trier : ${CARD_SORT_LABELS[sort]}`}
+              >
+                <Ionicons name="swap-vertical" size={20} color={sort === 'recent' ? theme.textSecondary : theme.primary} />
+              </Pressable>
+            </View>
+            {showSortMenu && (
+              <View style={styles.sortMenu}>
+                {(Object.keys(CARD_SORT_LABELS) as CardSort[]).map(key => (
+                  <Pressable
+                    key={key}
+                    style={styles.sortOption}
+                    onPress={() => { setSort(key); setShowSortMenu(false); }}
+                  >
+                    <Text style={[styles.sortOptionText, key === sort && { color: theme.primary, fontWeight: '700' }]}>
+                      {CARD_SORT_LABELS[key]}
+                    </Text>
+                    {key === sort && <Ionicons name="checkmark" size={18} color={theme.primary} />}
+                  </Pressable>
+                ))}
+              </View>
+            )}
+            {categories.length > 0 && (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                {[null, ...categories].map(cat => {
+                  const active = cat === category;
+                  return (
+                    <Pressable
+                      key={cat ?? '__all'}
+                      style={[styles.categoryChip, active && styles.categoryChipActive]}
+                      onPress={() => setCategory(active ? null : cat)}
+                    >
+                      <Text style={[styles.categoryChipText, active && staticStyles.chipTextActive]}>
+                        {cat ?? 'Toutes'}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            )}
+          </View>
+          <FlatList
+            data={visibleCards}
+            renderItem={renderCard}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={styles.listContainer}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            ListEmptyComponent={<Text style={styles.noResult}>Aucune carte ne correspond.</Text>}
+          />
+        </>
       )}
       </View>
       ) : (

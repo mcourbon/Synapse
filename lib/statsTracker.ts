@@ -4,6 +4,7 @@ import { logError } from './logger';
 import { toLocalDateKey, daysBetweenKeys } from '../utils/date';
 import {
   addDailyCount, goalDaysReached, updateStreakOnStudy, effectiveStreak, DEFAULT_DAILY_GOAL, GOAL_ALL_DUE,
+  DEFAULT_NEW_CARDS_PER_DAY,
 } from '../utils/engagement';
 import {
   Achievement, AchievementContext, UnlockedAchievements, emptyAchievementContext, newlyUnlocked,
@@ -21,6 +22,8 @@ export interface ReviewStats {
   becameMastered?: boolean;
   /** Cette réponse a fini toutes les cartes dues du jour (objectif "finir mes cartes"). */
   finishedAllDue?: boolean;
+  /** La carte n'avait jamais été révisée (compte dans la limite de nouvelles cartes du jour). */
+  wasNew?: boolean;
 }
 
 /** Ce que la révision a déclenché, pour l'annoncer à l'écran. */
@@ -49,11 +52,20 @@ export interface Engagement {
    * l'accueil (qui lit les cartes) : 0 ailleurs, ne pas s'en servir hors de l'accueil.
    */
   dueRemaining: number;
+  /** Nouvelles cartes par jour au maximum (0 = pas de limite). */
+  newCardsPerDay: number;
+  /** Nouvelles cartes déjà introduites aujourd'hui. */
+  newToday: number;
 }
 
 /** Objectif enregistré en base (0 = "finir mes cartes", pas "aucun objectif"). */
 function storedGoal(value: unknown): number {
   return typeof value === 'number' && value >= 0 ? value : DEFAULT_DAILY_GOAL;
+}
+
+/** Limite de nouvelles cartes en base (0 = pas de limite ; colonne absente = défaut). */
+function storedNewLimit(value: unknown): number {
+  return typeof value === 'number' && value >= 0 ? value : DEFAULT_NEW_CARDS_PER_DAY;
 }
 
 export const EMPTY_ENGAGEMENT: Engagement = {
@@ -64,6 +76,8 @@ export const EMPTY_ENGAGEMENT: Engagement = {
   freezes: 0,
   achievements: {},
   dueRemaining: 0,
+  newCardsPerDay: DEFAULT_NEW_CARDS_PER_DAY,
+  newToday: 0,
 };
 
 export class StatsTracker {
@@ -76,7 +90,7 @@ export class StatsTracker {
    * les stats de base continuent d'être enregistrées.
    */
   static async trackReview(params: ReviewStats): Promise<ReviewOutcome> {
-    const { userId, response, studyTime = 0, knewStubbornCard = false, becameMastered = false, finishedAllDue = false } = params;
+    const { userId, response, studyTime = 0, knewStubbornCard = false, becameMastered = false, finishedAllDue = false, wasNew = false } = params;
 
     try {
       // Vérifier si l'utilisateur a des stats
@@ -175,13 +189,14 @@ export class StatsTracker {
         logError('StatsTracker.trackReview/engagement', engagementError);
         return { ...EMPTY_OUTCOME, streak: streakUpdate.streak };
       }
-      if (newGoalDay) {
-        // À part : si la colonne n'existe pas encore, le reste est déjà enregistré
-        const { error: goalDaysError } = await supabase
-          .from('user_stats')
-          .update({ goal_days: nextGoalDays })
-          .eq('user_id', userId);
-        if (goalDaysError) logError('StatsTracker.trackReview/goal_days', goalDaysError);
+      // Colonnes plus récentes (migrations goal_days et new_cards), à part : si elles
+      // n'existent pas encore, le reste est déjà enregistré.
+      const extra: Record<string, unknown> = {};
+      if (newGoalDay) extra.goal_days = nextGoalDays;
+      if (wasNew) extra.daily_new_counts = addDailyCount(base.daily_new_counts, today);
+      if (Object.keys(extra).length > 0) {
+        const { error: extraError } = await supabase.from('user_stats').update(extra).eq('user_id', userId);
+        if (extraError) logError('StatsTracker.trackReview/extra', extraError);
       }
 
       return {
@@ -210,7 +225,18 @@ export class StatsTracker {
       freezes: stats.streak_freezes || 0,
       achievements: stats.achievements || {},
       dueRemaining: 0,
+      newCardsPerDay: storedNewLimit(stats.new_cards_per_day),
+      newToday: stats.daily_new_counts?.[today] || 0,
     };
+  }
+
+  static async setNewCardsPerDay(userId: string, limit: number): Promise<boolean> {
+    const { error } = await supabase.from('user_stats').update({ new_cards_per_day: limit }).eq('user_id', userId);
+    if (error) {
+      logError('StatsTracker.setNewCardsPerDay', error);
+      return false;
+    }
+    return true;
   }
 
   static async setDailyGoal(userId: string, goal: number): Promise<boolean> {

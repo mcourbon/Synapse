@@ -30,7 +30,7 @@ import ReviewPop, { Pop } from '../components/ReviewPop';
 import InfoModal from '../components/InfoModal';
 import { Engagement, EMPTY_ENGAGEMENT, ReviewOutcome } from '../lib/statsTracker';
 import { scheduleStreakReminders } from '../lib/streakReminder';
-import { masteryLevelUp, reviewForecast, ReviewForecast, goalTarget, isGoalReached, GOAL_ALL_DUE } from '../utils/engagement';
+import { masteryLevelUp, reviewForecast, ReviewForecast, goalTarget, isGoalReached, GOAL_ALL_DUE, selectDueCards, isNewCard, NO_NEW_CARDS_LIMIT } from '../utils/engagement';
 import { Achievement } from '../utils/achievements';
 import { MASTERY_COLORS, MASTERY_LABELS } from '../utils/cardMastery';
 import { hapticSuccess, hapticTick } from '../utils/haptics';
@@ -63,6 +63,7 @@ interface PendingAnswer {
     results: SessionResults;
     todayCount: number;
     dueRemaining: number;
+    newToday: number;
     progress: SessionProgress;
     bestCombo: number;
   };
@@ -687,18 +688,24 @@ export default function Home() {
     if (!user) return;
 
     try {
-      const allCards = await fetchAllCards();
-      const due = allCards.filter(card => isDue(card.next_review));
+      const [allCards, nextEngagement] = await Promise.all([fetchAllCards(), StatsTracker.getEngagement(user.id)]);
+      // Cartes dues + nouvelles dans la limite du jour (toutes collections : objectif, rappels)
+      // Toutes les cartes dues restent révisables (nouvelles comprises, sans limite)
+      const pickDue = (cards: Card[]) => cards.filter(card => isDue(card.next_review));
+      const due = pickDue(allCards);
 
       // Collections proposées : celles qui ont des cartes, avec leur nombre de cartes dues
       const options = new Map<string, DeckOption>();
+      const byDeck = new Map<string, Card[]>();
       for (const card of allCards) {
         const deck = (card as any).decks;
         if (!options.has(card.deck_id)) {
           options.set(card.deck_id, { id: card.deck_id, name: deck?.name ?? 'Collection', color: deck?.color, due: 0 });
+          byDeck.set(card.deck_id, []);
         }
-        if (isDue(card.next_review)) options.get(card.deck_id)!.due++;
+        byDeck.get(card.deck_id)!.push(card);
       }
+      for (const [deckId, cards] of byDeck) options.get(deckId)!.due = pickDue(cards).length;
       setDeckOptions([...options.values()].sort((a, b) => a.name.localeCompare(b.name)));
 
       // Collection choisie supprimée (ou vidée) entre-temps : retour à "toutes"
@@ -709,7 +716,7 @@ export default function Home() {
         AsyncStorage.removeItem(`${SCOPE_STORAGE_KEY}:${user.id}`).catch(() => {});
       }
 
-      const scopedDue = scope ? due.filter(card => card.deck_id === scope) : due;
+      const scopedDue = scope ? pickDue(byDeck.get(scope) || []) : due;
       const scopedAll = scope ? allCards.filter(card => card.deck_id === scope) : allCards;
       setTotalCardsCount(allCards.length);
       setScopedDueCount(scopedDue.length);
@@ -717,9 +724,10 @@ export default function Home() {
       setForecast(reviewForecast(scopedAll.map(card => card.next_review)));
       setHomeCard(scopedDue.length > 0 ? scopedDue[Math.floor(Math.random() * scopedDue.length)] : null);
 
-      const nextEngagement = await StatsTracker.getEngagement(user.id);
-      // Cartes dues de toutes les collections (objectif "finir mes cartes")
-      const withDue = { ...nextEngagement, dueRemaining: due.length };
+      // Objectif "finir mes cartes" : cartes déjà vues dues + nouvelles dans la limite
+      // du jour (toutes collections). Les nouvelles au-delà restent révisables, en bonus.
+      const goalDue = selectDueCards(allCards, isDue, nextEngagement.newCardsPerDay, nextEngagement.newToday);
+      const withDue = { ...nextEngagement, dueRemaining: goalDue.length };
       setEngagement(withDue);
       scheduleStreakReminders(withDue, due.length);
     } catch (err) {
@@ -1010,7 +1018,7 @@ export default function Home() {
     update: Partial<Card>,
     response: ReviewResponse,
     studyTime: number,
-    extra: { knewStubbornCard: boolean; becameMastered: boolean; finishedAllDue: boolean }
+    extra: { knewStubbornCard: boolean; becameMastered: boolean; finishedAllDue: boolean; wasNew: boolean }
   ) => {
     writeQueueRef.current = writeQueueRef.current.then(async () => {
       try {
@@ -1104,7 +1112,11 @@ export default function Home() {
     // Objectif du jour : compté tout de suite à l'écran (l'écriture en base suit).
     // Une carte n'est plus due une fois sue ; "à revoir" la fait revenir dans quelques minutes.
     const nextTodayCount = engagement.todayCount + 1;
-    const nextDueRemaining = knewIt && !isDue(update.next_review)
+    // Nouvelle carte au-delà de la limite du jour : en bonus, hors objectif
+    const wasNew = isNewCard(card);
+    const bonusNewCard = wasNew && engagement.newCardsPerDay !== NO_NEW_CARDS_LIMIT
+      && engagement.newToday >= engagement.newCardsPerDay;
+    const nextDueRemaining = knewIt && !isDue(update.next_review) && !bonusNewCard
       ? Math.max(0, engagement.dueRemaining - 1)
       : engagement.dueRemaining;
     const goalJustReached =
@@ -1120,7 +1132,12 @@ export default function Home() {
         color: GOAL_DONE_COLOR,
       });
     }
-    setEngagement({ ...engagement, todayCount: nextTodayCount, dueRemaining: nextDueRemaining });
+    setEngagement({
+      ...engagement,
+      todayCount: nextTodayCount,
+      dueRemaining: nextDueRemaining,
+      newToday: engagement.newToday + (wasNew ? 1 : 0),
+    });
 
     // La réponse précédente devient définitive, celle-ci reste annulable
     flushPendingAnswer();
@@ -1129,6 +1146,7 @@ export default function Home() {
       knewStubbornCard: knewIt && (card.lapses || 0) >= 3,
       becameMastered: levelUp === 'maîtrisé',
       finishedAllDue: goalJustReached && engagement.dailyGoal === GOAL_ALL_DUE,
+      wasNew,
     };
     pendingAnswerRef.current = {
       persist: () => persistReview(card, update, response, studyTime, extra),
@@ -1139,6 +1157,7 @@ export default function Home() {
         results: sessionResults,
         todayCount: engagement.todayCount,
         dueRemaining: engagement.dueRemaining,
+        newToday: engagement.newToday,
         progress: sessionProgress,
         bestCombo,
       },
@@ -1176,13 +1195,13 @@ export default function Home() {
     pendingAnswerRef.current = null;
     setCanUndo(false);
 
-    const { queue, index, streak: previousStreak, results, todayCount, dueRemaining, progress, bestCombo: previousBest } = pending.previous;
+    const { queue, index, streak: previousStreak, results, todayCount, dueRemaining, newToday, progress, bestCombo: previousBest } = pending.previous;
     const card = queue[index];
     setDueCards(queue);
     setCurrentCardIndex(index);
     setStreak(previousStreak);
     setSessionResults(results);
-    setEngagement({ ...engagement, todayCount, dueRemaining });
+    setEngagement({ ...engagement, todayCount, dueRemaining, newToday });
     setSessionProgress(progress);
     setBestCombo(previousBest);
     setPop(null);

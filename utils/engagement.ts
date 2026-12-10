@@ -146,6 +146,52 @@ export function effectiveStreak(
   return diff - 1 <= (freezes || 0) ? currentStreak : 0;
 }
 
+// ---- Nouvelles cartes par jour ----
+
+/**
+ * Nouvelles cartes (jamais révisées) comptées par jour dans l'objectif "finir mes cartes".
+ * Ce n'est pas une limite de révision : toutes les cartes restent révisables, celles
+ * au-delà comptent en bonus. Sinon importer 200 notes rendait l'objectif impossible.
+ */
+export const DEFAULT_NEW_CARDS_PER_DAY = 20;
+/** 0 = pas de limite. */
+export const NO_NEW_CARDS_LIMIT = 0;
+export const NEW_CARDS_PER_DAY_OPTIONS = [5, 10, 20, 50, NO_NEW_CARDS_LIMIT];
+
+type DueFields = {
+  next_review?: string | null;
+  last_reviewed?: string | null;
+  stability?: number | null;
+  created_at?: string;
+};
+
+/** Carte jamais révisée. */
+export function isNewCard(card: DueFields): boolean {
+  return !card.last_reviewed && card.stability == null;
+}
+
+/**
+ * Cartes qui comptent pour l'objectif "finir mes cartes" : toutes les cartes déjà vues
+ * qui sont dues, plus les nouvelles dans la limite du jour (les plus anciennes d'abord),
+ * moins celles déjà faites aujourd'hui.
+ */
+export function selectDueCards<T extends DueFields>(
+  cards: T[],
+  isDue: (nextReview: string | null | undefined) => boolean,
+  newPerDay: number,
+  newToday: number
+): T[] {
+  const reviews: T[] = [];
+  const fresh: T[] = [];
+  for (const card of cards) {
+    if (isNewCard(card)) fresh.push(card);
+    else if (isDue(card.next_review)) reviews.push(card);
+  }
+  if (newPerDay === NO_NEW_CARDS_LIMIT) return [...reviews, ...fresh];
+  fresh.sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')));
+  return [...reviews, ...fresh.slice(0, Math.max(0, newPerDay - newToday))];
+}
+
 // ---- Paliers de maîtrise d'une carte ----
 
 const MASTERY_RANK: Record<CardMastery, number> = {
@@ -219,4 +265,35 @@ export function reviewForecast(nextReviews: (string | null | undefined)[], now: 
     if (!next || date < next) next = date;
   }
   return { tomorrow: count, next };
+}
+
+// ---- Révisions des prochains jours (profil) ----
+
+export interface DayForecast {
+  /** Jour local YYYY-MM-DD. */
+  key: string;
+  count: number;
+}
+
+/**
+ * Cartes déjà vues qui reviennent chacun des `days` prochains jours, aujourd'hui compris
+ * (aujourd'hui inclut les retards). Les nouvelles cartes n'y sont pas : elles arrivent
+ * selon la limite du jour, pas à une date prévue.
+ */
+export function weekForecast(cards: DueFields[], now: Date = new Date(), days: number = 7): DayForecast[] {
+  const today = toLocalDateKey(now);
+  const result: DayForecast[] = [];
+  const index = new Map<string, number>();
+  for (let i = 0; i < days; i++) {
+    const key = shiftDayKey(today, i);
+    index.set(key, i);
+    result.push({ key, count: 0 });
+  }
+  for (const card of cards) {
+    if (isNewCard(card) || !card.next_review) continue;
+    const key = toLocalDateKey(new Date(card.next_review));
+    const slot = key <= today ? 0 : index.get(key);
+    if (slot !== undefined) result[slot].count++;
+  }
+  return result;
 }
