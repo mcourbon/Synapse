@@ -30,7 +30,7 @@ import ReviewPop, { Pop } from '../components/ReviewPop';
 import InfoModal from '../components/InfoModal';
 import { Engagement, EMPTY_ENGAGEMENT, ReviewOutcome } from '../lib/statsTracker';
 import { scheduleStreakReminders } from '../lib/streakReminder';
-import { masteryLevelUp, reviewForecast, ReviewForecast } from '../utils/engagement';
+import { masteryLevelUp, reviewForecast, ReviewForecast, goalTarget, isGoalReached, GOAL_ALL_DUE } from '../utils/engagement';
 import { Achievement } from '../utils/achievements';
 import { MASTERY_COLORS, MASTERY_LABELS } from '../utils/cardMastery';
 import { hapticSuccess, hapticTick } from '../utils/haptics';
@@ -62,6 +62,7 @@ interface PendingAnswer {
     streak: number;
     results: SessionResults;
     todayCount: number;
+    dueRemaining: number;
     progress: SessionProgress;
     bestCombo: number;
   };
@@ -717,8 +718,10 @@ export default function Home() {
       setHomeCard(scopedDue.length > 0 ? scopedDue[Math.floor(Math.random() * scopedDue.length)] : null);
 
       const nextEngagement = await StatsTracker.getEngagement(user.id);
-      setEngagement(nextEngagement);
-      scheduleStreakReminders(nextEngagement, due.length);
+      // Cartes dues de toutes les collections (objectif "finir mes cartes")
+      const withDue = { ...nextEngagement, dueRemaining: due.length };
+      setEngagement(withDue);
+      scheduleStreakReminders(withDue, due.length);
     } catch (err) {
       logError('Home.updateHomeScreenCard', err);
       setHomeCard(null); // En cas d'erreur, on n'affiche rien
@@ -1007,7 +1010,7 @@ export default function Home() {
     update: Partial<Card>,
     response: ReviewResponse,
     studyTime: number,
-    extra: { knewStubbornCard: boolean; becameMastered: boolean }
+    extra: { knewStubbornCard: boolean; becameMastered: boolean; finishedAllDue: boolean }
   ) => {
     writeQueueRef.current = writeQueueRef.current.then(async () => {
       try {
@@ -1098,22 +1101,35 @@ export default function Home() {
       hapticSuccess();
     }
 
-    // Objectif du jour : compté tout de suite à l'écran (l'écriture en base suit)
+    // Objectif du jour : compté tout de suite à l'écran (l'écriture en base suit).
+    // Une carte n'est plus due une fois sue ; "à revoir" la fait revenir dans quelques minutes.
     const nextTodayCount = engagement.todayCount + 1;
-    if (engagement.todayCount < engagement.dailyGoal && nextTodayCount >= engagement.dailyGoal) {
+    const nextDueRemaining = knewIt && !isDue(update.next_review)
+      ? Math.max(0, engagement.dueRemaining - 1)
+      : engagement.dueRemaining;
+    const goalJustReached =
+      !isGoalReached(engagement.dailyGoal, engagement.todayCount, engagement.dueRemaining) &&
+      isGoalReached(engagement.dailyGoal, nextTodayCount, nextDueRemaining);
+    if (goalJustReached) {
       celebrations.push({
         title: 'Objectif du jour atteint !',
-        subtitle: `${plural(engagement.dailyGoal, 'carte')} révisées aujourd'hui. Bravo !`,
+        subtitle: engagement.dailyGoal === GOAL_ALL_DUE
+          ? `Toutes tes cartes du jour sont révisées. Bravo !`
+          : `${plural(engagement.dailyGoal, 'carte')} révisées aujourd'hui. Bravo !`,
         icon: 'checkmark-circle',
         color: GOAL_DONE_COLOR,
       });
     }
-    setEngagement({ ...engagement, todayCount: nextTodayCount });
+    setEngagement({ ...engagement, todayCount: nextTodayCount, dueRemaining: nextDueRemaining });
 
     // La réponse précédente devient définitive, celle-ci reste annulable
     flushPendingAnswer();
     const studyTime = Math.floor((new Date().getTime() - cardStartTime.getTime()) / 1000);
-    const extra = { knewStubbornCard: knewIt && (card.lapses || 0) >= 3, becameMastered: levelUp === 'maîtrisé' };
+    const extra = {
+      knewStubbornCard: knewIt && (card.lapses || 0) >= 3,
+      becameMastered: levelUp === 'maîtrisé',
+      finishedAllDue: goalJustReached && engagement.dailyGoal === GOAL_ALL_DUE,
+    };
     pendingAnswerRef.current = {
       persist: () => persistReview(card, update, response, studyTime, extra),
       previous: {
@@ -1122,6 +1138,7 @@ export default function Home() {
         streak,
         results: sessionResults,
         todayCount: engagement.todayCount,
+        dueRemaining: engagement.dueRemaining,
         progress: sessionProgress,
         bestCombo,
       },
@@ -1159,13 +1176,13 @@ export default function Home() {
     pendingAnswerRef.current = null;
     setCanUndo(false);
 
-    const { queue, index, streak: previousStreak, results, todayCount, progress, bestCombo: previousBest } = pending.previous;
+    const { queue, index, streak: previousStreak, results, todayCount, dueRemaining, progress, bestCombo: previousBest } = pending.previous;
     const card = queue[index];
     setDueCards(queue);
     setCurrentCardIndex(index);
     setStreak(previousStreak);
     setSessionResults(results);
-    setEngagement({ ...engagement, todayCount });
+    setEngagement({ ...engagement, todayCount, dueRemaining });
     setSessionProgress(progress);
     setBestCombo(previousBest);
     setPop(null);
@@ -1205,6 +1222,8 @@ export default function Home() {
   };
 
   const currentCard = dueCards[currentCardIndex];
+  const goalReached = isGoalReached(engagement.dailyGoal, engagement.todayCount, engagement.dueRemaining);
+  const goalCount = goalTarget(engagement.dailyGoal, engagement.todayCount, engagement.dueRemaining);
   const isReviewReady = mode === 'review' && !!currentCard;
   const currentIsFiche = isReviewReady && isFiche(currentCard);
   const currentFicheSteps = currentIsFiche ? ficheSteps(currentCard.front) : [];
@@ -1252,7 +1271,8 @@ export default function Home() {
             >
               <DailyGoalRing
                 count={engagement.todayCount}
-                goal={engagement.dailyGoal}
+                goal={goalTarget(engagement.dailyGoal, engagement.todayCount, engagement.dueRemaining)}
+                done={isGoalReached(engagement.dailyGoal, engagement.todayCount, engagement.dueRemaining)}
                 streak={engagement.streak}
                 freezes={engagement.freezes}
                 onPress={() => router.push('/achievements')}
@@ -1575,14 +1595,14 @@ export default function Home() {
               )}
               <View style={styles.endSessionExtraRow}>
                 <Ionicons
-                  name={engagement.todayCount >= engagement.dailyGoal ? 'checkmark-circle' : 'radio-button-off'}
+                  name={goalReached ? 'checkmark-circle' : 'radio-button-off'}
                   size={18}
-                  color={engagement.todayCount >= engagement.dailyGoal ? GOAL_DONE_COLOR : theme.primary}
+                  color={goalReached ? GOAL_DONE_COLOR : theme.primary}
                 />
                 <Text style={styles.endSessionExtraText}>
-                  {engagement.todayCount >= engagement.dailyGoal
-                    ? `Objectif du jour atteint (${engagement.todayCount}/${engagement.dailyGoal})`
-                    : `Objectif du jour : ${engagement.todayCount}/${engagement.dailyGoal}`}
+                  {goalReached
+                    ? `Objectif du jour atteint (${engagement.todayCount}/${goalCount})`
+                    : `Objectif du jour : ${engagement.todayCount}/${goalCount}`}
                 </Text>
               </View>
             </Animated.View>

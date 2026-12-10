@@ -11,6 +11,7 @@ import * as Notifications from 'expo-notifications';
 import { areReviewRemindersEnabled } from './notifications';
 import { logError } from './logger';
 import type { Engagement } from './statsTracker';
+import { goalTarget, isGoalReached, GOAL_ALL_DUE } from '../utils/engagement';
 
 const TODAY_ID = 'streak-reminder-today';
 const TOMORROW_ID = 'streak-reminder-tomorrow';
@@ -31,13 +32,15 @@ function plural(n: number, word: string): string {
 /** Texte du rappel de ce soir, ou null si rien à rappeler (objectif atteint). */
 export function todayReminderText(engagement: Engagement, dueCount: number): string | null {
   const { todayCount, dailyGoal, streak, studiedToday } = engagement;
-  if (todayCount >= dailyGoal) return null;
-  const remaining = dailyGoal - todayCount;
+  if (isGoalReached(dailyGoal, todayCount, dueCount)) return null;
+  const remaining = goalTarget(dailyGoal, todayCount, dueCount) - todayCount;
   if (!studiedToday && streak > 0) {
     return `🔥 Ta série de ${plural(streak, 'jour')} s'arrête à minuit ! ${dueCount > 0 ? `${plural(dueCount, 'carte')} t'attendent.` : ''}`.trim();
   }
   if (studiedToday) {
-    return `🎯 Plus que ${plural(remaining, 'carte')} pour atteindre ton objectif du jour.`;
+    return dailyGoal === GOAL_ALL_DUE
+      ? `🎯 Plus que ${plural(remaining, 'carte')} pour finir tes cartes du jour.`
+      : `🎯 Plus que ${plural(remaining, 'carte')} pour atteindre ton objectif du jour.`;
   }
   return dueCount > 0
     ? `${plural(dueCount, 'carte')} t'attendent. 5 minutes suffisent pour lancer ta série 🔥`

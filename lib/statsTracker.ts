@@ -3,7 +3,7 @@ import { supabase } from './supabase';
 import { logError } from './logger';
 import { toLocalDateKey, daysBetweenKeys } from '../utils/date';
 import {
-  addDailyCount, goalDaysReached, updateStreakOnStudy, effectiveStreak, DEFAULT_DAILY_GOAL,
+  addDailyCount, goalDaysReached, updateStreakOnStudy, effectiveStreak, DEFAULT_DAILY_GOAL, GOAL_ALL_DUE,
 } from '../utils/engagement';
 import {
   Achievement, AchievementContext, UnlockedAchievements, emptyAchievementContext, newlyUnlocked,
@@ -19,6 +19,8 @@ export interface ReviewStats {
   knewStubbornCard?: boolean;
   /** La carte vient de passer "maîtrisée" (le compteur en base n'est recalculé qu'au rafraîchissement des stats). */
   becameMastered?: boolean;
+  /** Cette réponse a fini toutes les cartes dues du jour (objectif "finir mes cartes"). */
+  finishedAllDue?: boolean;
 }
 
 /** Ce que la révision a déclenché, pour l'annoncer à l'écran. */
@@ -34,6 +36,7 @@ const EMPTY_OUTCOME: ReviewOutcome = { unlocked: [], frozenDays: [], earnedFreez
 
 /** Objectif du jour, série et badges, tels qu'affichés sur l'accueil et le profil. */
 export interface Engagement {
+  /** Nombre de cartes visé, ou GOAL_ALL_DUE (0) pour "finir mes cartes". */
   dailyGoal: number;
   todayCount: number;
   /** Série de jours encore valable aujourd'hui (0 si perdue). */
@@ -41,6 +44,16 @@ export interface Engagement {
   studiedToday: boolean;
   freezes: number;
   achievements: UnlockedAchievements;
+  /**
+   * Cartes encore dues aujourd'hui, toutes collections confondues. Connu seulement de
+   * l'accueil (qui lit les cartes) : 0 ailleurs, ne pas s'en servir hors de l'accueil.
+   */
+  dueRemaining: number;
+}
+
+/** Objectif enregistré en base (0 = "finir mes cartes", pas "aucun objectif"). */
+function storedGoal(value: unknown): number {
+  return typeof value === 'number' && value >= 0 ? value : DEFAULT_DAILY_GOAL;
 }
 
 export const EMPTY_ENGAGEMENT: Engagement = {
@@ -50,6 +63,7 @@ export const EMPTY_ENGAGEMENT: Engagement = {
   studiedToday: false,
   freezes: 0,
   achievements: {},
+  dueRemaining: 0,
 };
 
 export class StatsTracker {
@@ -62,7 +76,7 @@ export class StatsTracker {
    * les stats de base continuent d'être enregistrées.
    */
   static async trackReview(params: ReviewStats): Promise<ReviewOutcome> {
-    const { userId, response, studyTime = 0, knewStubbornCard = false, becameMastered = false } = params;
+    const { userId, response, studyTime = 0, knewStubbornCard = false, becameMastered = false, finishedAllDue = false } = params;
 
     try {
       // Vérifier si l'utilisateur a des stats
@@ -124,7 +138,12 @@ export class StatsTracker {
 
       // ---- Engagement : objectif du jour, gels, badges ----
       const dailyCounts = addDailyCount(base.daily_counts, today);
-      const goal = base.daily_goal || DEFAULT_DAILY_GOAL;
+      const goal = storedGoal(base.daily_goal);
+      // Objectif "finir mes cartes" : le jour où tout est fini est gardé à part, le
+      // nombre de réponses ne suffit pas à le retrouver (migration 20261210120000_goal_days).
+      const goalDays: string[] = Array.isArray(base.goal_days) ? base.goal_days : [];
+      const newGoalDay = finishedAllDue && goal === GOAL_ALL_DUE && !goalDays.includes(today);
+      const nextGoalDays = newGoalDay ? [...goalDays, today].slice(-120) : goalDays;
       const context: AchievementContext = {
         ...emptyAchievementContext(now),
         isReview: true,
@@ -132,7 +151,7 @@ export class StatsTracker {
         streak: streakUpdate.streak,
         answerStreak: newAnswerStreak,
         masteredCards: (base.cards_mastered || 0) + (becameMastered ? 1 : 0),
-        goalDaysReached: goalDaysReached(dailyCounts, goal),
+        goalDaysReached: goalDaysReached(dailyCounts, goal, nextGoalDays),
         reviewsToday: dailyCounts[today],
         daysSinceLastStudy: lastStudyDate ? daysBetweenKeys(lastStudyDate, today) : null,
         freezeUsed: streakUpdate.frozenDays.length > 0,
@@ -156,6 +175,14 @@ export class StatsTracker {
         logError('StatsTracker.trackReview/engagement', engagementError);
         return { ...EMPTY_OUTCOME, streak: streakUpdate.streak };
       }
+      if (newGoalDay) {
+        // À part : si la colonne n'existe pas encore, le reste est déjà enregistré
+        const { error: goalDaysError } = await supabase
+          .from('user_stats')
+          .update({ goal_days: nextGoalDays })
+          .eq('user_id', userId);
+        if (goalDaysError) logError('StatsTracker.trackReview/goal_days', goalDaysError);
+      }
 
       return {
         unlocked,
@@ -176,12 +203,13 @@ export class StatsTracker {
     const today = toLocalDateKey();
     const lastStudyDate = stats.last_study_date ? String(stats.last_study_date).slice(0, 10) : null;
     return {
-      dailyGoal: stats.daily_goal || DEFAULT_DAILY_GOAL,
+      dailyGoal: storedGoal(stats.daily_goal),
       todayCount: stats.daily_counts?.[today] || 0,
       streak: effectiveStreak(lastStudyDate, stats.current_streak, stats.streak_freezes, today),
       studiedToday: lastStudyDate === today,
       freezes: stats.streak_freezes || 0,
       achievements: stats.achievements || {},
+      dueRemaining: 0,
     };
   }
 

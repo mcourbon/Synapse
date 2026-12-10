@@ -7,6 +7,14 @@ import { getCardMastery, type CardMastery } from './fsrs.ts';
 
 export const DEFAULT_DAILY_GOAL = 20;
 export const DAILY_GOAL_OPTIONS = [10, 20, 30, 50];
+/**
+ * Objectif "finir mes cartes" : toutes les cartes dues du jour, quel qu'en soit le
+ * nombre. Stocké tel quel dans user_stats.daily_goal (0 n'est pas un objectif chiffré).
+ */
+export const GOAL_ALL_DUE = 0;
+/** Bornes d'un objectif personnalisé (nombre de cartes). */
+export const MIN_CUSTOM_GOAL = 1;
+export const MAX_CUSTOM_GOAL = 500;
 /** Gels de série gardés en réserve au maximum. */
 export const MAX_STREAK_FREEZES = 2;
 /** Un gel gagné tous les N jours de série. */
@@ -26,9 +34,42 @@ export function addDailyCount(counts: DailyCounts | null | undefined, today: str
   return next;
 }
 
-/** Jours où l'objectif a été atteint. */
-export function goalDaysReached(counts: DailyCounts | null | undefined, goal: number): number {
-  return Object.values(counts || {}).filter(count => count >= goal).length;
+/**
+ * Jours où l'objectif a été atteint : ceux où le nombre de réponses atteint l'objectif
+ * chiffré, plus ceux enregistrés au moment où toutes les cartes dues ont été finies
+ * (`finishedDays`, seule trace possible pour l'objectif "finir mes cartes").
+ */
+export function goalDaysReached(
+  counts: DailyCounts | null | undefined,
+  goal: number,
+  finishedDays: string[] | null | undefined = []
+): number {
+  const days = new Set(finishedDays || []);
+  if (goal !== GOAL_ALL_DUE) {
+    for (const [day, count] of Object.entries(counts || {})) if (count >= goal) days.add(day);
+  }
+  return days.size;
+}
+
+/** Nombre de cartes visé aujourd'hui (pour l'anneau et les "x/y"). */
+export function goalTarget(goal: number, todayCount: number, dueRemaining: number): number {
+  return goal === GOAL_ALL_DUE ? todayCount + Math.max(0, dueRemaining) : goal;
+}
+
+/**
+ * Objectif du jour atteint ? Objectif "finir mes cartes" : plus aucune carte due
+ * (y compris quand il n'y avait rien à réviser). Sinon : assez de réponses aujourd'hui,
+ * même si l'utilisateur n'avait pas assez de cartes pour y arriver.
+ */
+export function isGoalReached(goal: number, todayCount: number, dueRemaining: number): boolean {
+  return goal === GOAL_ALL_DUE ? dueRemaining <= 0 : todayCount >= goal;
+}
+
+/** Objectif valide à enregistrer, ou null (saisie personnalisée hors bornes). */
+export function parseCustomGoal(text: string): number | null {
+  const value = Number(String(text).trim());
+  if (!Number.isInteger(value) || value < MIN_CUSTOM_GOAL || value > MAX_CUSTOM_GOAL) return null;
+  return value;
 }
 
 /** Clé du jour local décalé de `offset` jours par rapport à `key`. */

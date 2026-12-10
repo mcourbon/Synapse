@@ -20,7 +20,7 @@ import ToggleSwitch from '../components/ToggleSwitch';
 import { enableReviewReminders, disableReviewReminders, areReviewRemindersEnabled } from '../lib/notifications';
 import { Engagement, EMPTY_ENGAGEMENT } from '../lib/statsTracker';
 import { ACHIEVEMENTS } from '../utils/achievements';
-import { DAILY_GOAL_OPTIONS } from '../utils/engagement';
+import { DAILY_GOAL_OPTIONS, GOAL_ALL_DUE, MAX_CUSTOM_GOAL, MIN_CUSTOM_GOAL, parseCustomGoal } from '../utils/engagement';
 
 export default function Profile() {
   const { user, signOut } = useAuth();
@@ -42,6 +42,8 @@ export default function Profile() {
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   // Objectif du jour et badges (accomplissements)
   const [engagement, setEngagement] = useState<Engagement>(EMPTY_ENGAGEMENT);
+  // Saisie de l'objectif personnalisé (null = fermée)
+  const [customGoalText, setCustomGoalText] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -49,7 +51,21 @@ export default function Profile() {
     }, [user])
   );
 
+  const isCustomGoal = engagement.dailyGoal !== GOAL_ALL_DUE && !DAILY_GOAL_OPTIONS.includes(engagement.dailyGoal);
+
+  const submitCustomGoal = () => {
+    if (customGoalText === null) return;
+    const goal = parseCustomGoal(customGoalText);
+    if (goal === null) {
+      Alert.alert('Objectif invalide', `Choisis un nombre de cartes entre ${MIN_CUSTOM_GOAL} et ${MAX_CUSTOM_GOAL}.`);
+      return;
+    }
+    setCustomGoalText(null);
+    handleChangeDailyGoal(goal);
+  };
+
   const handleChangeDailyGoal = async (goal: number) => {
+    setCustomGoalText(null);
     if (!user || goal === engagement.dailyGoal) return;
     const previous = engagement;
     setEngagement({ ...engagement, dailyGoal: goal });
@@ -395,6 +411,27 @@ const updateUsername = async () => {
       fontWeight: '700',
       color: theme.text,
     },
+    customGoalInput: {
+      flex: 1,
+      borderWidth: 2,
+      borderColor: theme.border,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      fontSize: 15,
+      color: theme.text,
+    },
+    customGoalButton: {
+      paddingHorizontal: 18,
+      justifyContent: 'center',
+      borderRadius: 10,
+      backgroundColor: theme.primary,
+    },
+    goalHint: {
+      fontSize: 13,
+      color: theme.textSecondary,
+      lineHeight: 18,
+    },
     logoutButton: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -733,7 +770,7 @@ avatarPlaceholder: {
               </View>
               <View style={dynamicStyles.goalChips}>
                 {DAILY_GOAL_OPTIONS.map(goal => {
-                  const active = goal === engagement.dailyGoal;
+                  const active = goal === engagement.dailyGoal && customGoalText === null;
                   return (
                     <Pressable
                       key={goal}
@@ -745,6 +782,48 @@ avatarPlaceholder: {
                   );
                 })}
               </View>
+              <View style={dynamicStyles.goalChips}>
+                <Pressable
+                  style={[dynamicStyles.goalChip, (isCustomGoal || customGoalText !== null) && dynamicStyles.goalChipActive]}
+                  onPress={() => setCustomGoalText(isCustomGoal ? String(engagement.dailyGoal) : '')}
+                >
+                  <Text style={[dynamicStyles.goalChipText, (isCustomGoal || customGoalText !== null) && styles.goalChipTextActive]}>
+                    {isCustomGoal && customGoalText === null ? `Perso : ${engagement.dailyGoal}` : 'Perso'}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  style={[dynamicStyles.goalChip, engagement.dailyGoal === GOAL_ALL_DUE && customGoalText === null && dynamicStyles.goalChipActive]}
+                  onPress={() => handleChangeDailyGoal(GOAL_ALL_DUE)}
+                >
+                  <Text style={[dynamicStyles.goalChipText, engagement.dailyGoal === GOAL_ALL_DUE && customGoalText === null && styles.goalChipTextActive]}>
+                    Finir mes cartes
+                  </Text>
+                </Pressable>
+              </View>
+              {customGoalText !== null && (
+                <View style={styles.customGoalRow}>
+                  <TextInput
+                    style={dynamicStyles.customGoalInput}
+                    value={customGoalText}
+                    onChangeText={text => setCustomGoalText(text.replace(/[^0-9]/g, ''))}
+                    keyboardType="number-pad"
+                    maxLength={3}
+                    autoFocus
+                    placeholder="Nombre de cartes"
+                    placeholderTextColor={theme.textSecondary}
+                    returnKeyType="done"
+                    onSubmitEditing={submitCustomGoal}
+                  />
+                  <Pressable style={dynamicStyles.customGoalButton} onPress={submitCustomGoal}>
+                    <Text style={styles.goalChipTextActive}>OK</Text>
+                  </Pressable>
+                </View>
+              )}
+              {engagement.dailyGoal === GOAL_ALL_DUE && customGoalText === null && (
+                <Text style={dynamicStyles.goalHint}>
+                  Objectif atteint quand toutes tes cartes à réviser du jour sont faites, peu importe leur nombre.
+                </Text>
+              )}
             </View>
 
             <Pressable
@@ -978,6 +1057,11 @@ const styles = StyleSheet.create({
   },
   goalChipTextActive: {
     color: '#fff',
+    fontWeight: '700',
+  },
+  customGoalRow: {
+    flexDirection: 'row',
+    gap: 8,
   },
   contactButtonText: {
     color: '#fff',

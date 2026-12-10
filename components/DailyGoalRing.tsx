@@ -24,17 +24,20 @@ export const GOAL_DONE_COLOR = '#10B981';
 
 interface DailyGoalRingProps {
   count: number;
+  /** Nombre visé (pour l'objectif "finir mes cartes" : révisées + encore dues). */
   goal: number;
+  /** Atteint ? Fourni par l'appelant : avec "finir mes cartes", count >= goal ne suffit pas à le dire. */
+  done?: boolean;
   streak: number;
   freezes: number;
   onPress?: () => void;
 }
 
-export default function DailyGoalRing({ count, goal, streak, freezes, onPress }: DailyGoalRingProps) {
+export default function DailyGoalRing({ count, goal, done: doneProp, streak, freezes, onPress }: DailyGoalRingProps) {
   const { theme } = useTheme();
   const progress = useRef(new Animated.Value(0)).current;
-  const done = count >= goal;
-  const ratio = Math.min(1, goal > 0 ? count / goal : 0);
+  const done = doneProp ?? count >= goal;
+  const ratio = done ? 1 : Math.min(1, goal > 0 ? count / goal : 0);
 
   useEffect(() => {
     Animated.timing(progress, {

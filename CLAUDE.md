@@ -173,6 +173,12 @@ separate update, so a DB without the migration still works (engagement just stay
 - **Scope**: the home pill picks "all collections" or one deck (AsyncStorage
   `reviewScopeDeckId:<userId>`); the home tinycard, counts and review queue follow it.
 - **Daily goal ring** (`components/DailyGoalRing.tsx`) in the home top bar, which opens `/achievements`.
+  Goal = presets 10/20/30/50, a custom number (1-500), or `GOAL_ALL_DUE` (`daily_goal = 0`,
+  "Finir mes cartes": reached when no card is due across all collections, new cards included).
+  Always go through `goalTarget()` / `isGoalReached()`, never `todayCount >= dailyGoal`.
+  `Engagement.dueRemaining` is only known on the home screen (it reads the cards) and is
+  decremented in-session when a known card leaves today. Days the "all due" goal was met are
+  stored in `goal_days` (migration `20261210120000_goal_days.sql`, written in its own update).
 - **Streak freeze**: one is earned every 7 consecutive days (max 2); missed days are covered
   automatically on the next study day if enough freezes remain (`updateStreakOnStudy`).
 - **In-session feedback**: `components/ReviewPop.tsx` for card level-ups ("↑ Maîtrisée") and combo

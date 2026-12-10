@@ -11,7 +11,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { StatsTracker, Engagement, EMPTY_ENGAGEMENT } from '../lib/statsTracker';
 import { ACHIEVEMENTS, Achievement } from '../utils/achievements';
-import { MAX_STREAK_FREEZES, FREEZE_EVERY_DAYS } from '../utils/engagement';
+import { MAX_STREAK_FREEZES, FREEZE_EVERY_DAYS, GOAL_ALL_DUE } from '../utils/engagement';
 
 // Couleurs hardcodées — module level (iOS safe)
 const staticStyles = StyleSheet.create({
@@ -223,8 +223,13 @@ export default function Achievements() {
             </View>
             <View style={styles.summaryTile}>
               <Ionicons name="checkmark-circle" size={22} style={staticStyles.goal} />
-              <Text style={styles.summaryValue}>{engagement.todayCount}/{engagement.dailyGoal}</Text>
-              <Text style={styles.summaryLabel}>objectif du jour</Text>
+              {/* Ici le nombre de cartes encore dues n'est pas connu : pour "finir mes cartes", juste les révisées */}
+              <Text style={styles.summaryValue}>
+                {engagement.dailyGoal === GOAL_ALL_DUE ? engagement.todayCount : `${engagement.todayCount}/${engagement.dailyGoal}`}
+              </Text>
+              <Text style={styles.summaryLabel}>
+                {engagement.dailyGoal === GOAL_ALL_DUE ? 'révisées (objectif : tout finir)' : 'objectif du jour'}
+              </Text>
             </View>
           </View>
           <Text style={styles.freezeNote}>

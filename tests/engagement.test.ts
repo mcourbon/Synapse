@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   addDailyCount, goalDaysReached, shiftDayKey, updateStreakOnStudy, effectiveStreak,
   masteryLevelUp, masteryBreakdown, reviewForecast, MAX_STREAK_FREEZES,
+  goalTarget, isGoalReached, parseCustomGoal, GOAL_ALL_DUE,
 } from '../utils/engagement.ts';
 import { ACHIEVEMENTS, newlyUnlocked, emptyAchievementContext } from '../utils/achievements.ts';
 
@@ -11,6 +12,34 @@ test('compteur du jour : incrémente et oublie les vieux jours', () => {
   assert.deepEqual(counts, { '2026-12-07': 3, '2026-12-08': 1 });
   assert.equal(addDailyCount(counts, '2026-12-08', 2)['2026-12-08'], 3);
   assert.equal(goalDaysReached({ a: 20, b: 19, c: 25 }, 20), 2);
+});
+
+test('objectif "finir mes cartes" : atteint quand plus rien n\'est dû', () => {
+  assert.equal(isGoalReached(GOAL_ALL_DUE, 12, 3), false);
+  assert.equal(isGoalReached(GOAL_ALL_DUE, 15, 0), true);
+  assert.equal(isGoalReached(GOAL_ALL_DUE, 0, 0), true); // rien à réviser aujourd'hui
+  assert.equal(goalTarget(GOAL_ALL_DUE, 12, 3), 15);
+  // Objectif chiffré : peu importe ce qui reste dû, même sans assez de cartes
+  assert.equal(isGoalReached(20, 8, 0), false);
+  assert.equal(isGoalReached(20, 20, 5), true);
+  assert.equal(goalTarget(20, 8, 0), 20);
+});
+
+test('jours d\'objectif : chiffrés + jours "tout fini", sans doublon', () => {
+  const counts = { '2026-12-01': 25, '2026-12-02': 5, '2026-12-03': 30 };
+  assert.equal(goalDaysReached(counts, 20, ['2026-12-02', '2026-12-03']), 3);
+  // "Finir mes cartes" : seuls les jours enregistrés comptent
+  assert.equal(goalDaysReached(counts, GOAL_ALL_DUE, ['2026-12-02']), 1);
+  assert.equal(goalDaysReached(counts, GOAL_ALL_DUE), 0);
+});
+
+test('objectif personnalisé : entier entre 1 et 500', () => {
+  assert.equal(parseCustomGoal('15'), 15);
+  assert.equal(parseCustomGoal(' 42 '), 42);
+  assert.equal(parseCustomGoal('0'), null);
+  assert.equal(parseCustomGoal('501'), null);
+  assert.equal(parseCustomGoal(''), null);
+  assert.equal(parseCustomGoal('12.5'), null);
 });
 
 test('décalage de jour local, y compris fin de mois et d\'année', () => {
