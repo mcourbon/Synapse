@@ -24,11 +24,6 @@ const MAX_SEARCH_RESULTS = 50;
 type SearchCard = { id: string; deck_id: string; front: string; back: string | null; categories: string[] | null };
 
 const staticStyles = StyleSheet.create({
-  addCollectionButtonText: {
-    color: '#fff',
-    fontSize: 15,
-    fontWeight: 'bold',
-  },
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.5)',
@@ -160,6 +155,7 @@ export default function Decks() {
     },
     listContainer: {
       padding: 20,
+      paddingBottom: 110, // la dernière collection ne passe pas sous le bouton flottant
     },
     searchBox: {
       flexDirection: 'row',
@@ -292,6 +288,7 @@ editButtonActive: {
 statsContainer: {
   paddingHorizontal: 20,
   paddingVertical: 0,
+  marginBottom: 14,
 },
 statsText: {
   fontSize: 14,
@@ -299,20 +296,21 @@ statsText: {
   fontWeight: '600',
   textAlign: 'center',
 },
-addButtonContainer: {
-  paddingHorizontal: 20,
-  paddingVertical: 15,
-},
-addCollectionButton: {
-  flexDirection: 'row',
-  alignItems: 'center',
-  justifyContent: 'center',
+fab: {
+  position: 'absolute',
+  bottom: 30,
+  right: 30,
+  width: 56,
+  height: 56,
+  borderRadius: 16,
   backgroundColor: theme.success,
-  paddingVertical: 10,
-  paddingHorizontal: 20,
-  borderRadius: 12,
-  gap: 8,
-  alignSelf: 'center',
+  justifyContent: 'center',
+  alignItems: 'center',
+  shadowColor: theme.shadow,
+  shadowOffset: { width: 0, height: 4 },
+  shadowOpacity: 0.3,
+  shadowRadius: 4.65,
+  elevation: 8,
 },
 deckContent: {
   flex: 1,
@@ -695,16 +693,6 @@ const handleDeleteDeck = async () => {
               </View>
             )}
 
-            {/* Bouton ajouter */}
-<View style={styles.addButtonContainer}>
-    <Pressable
-      style={styles.addCollectionButton}
-      onPress={() => { setEditMode(false); setShowAddModal(true); }}
-    >
-      <Ionicons name="add" size={24} color="#fff" />
-      <Text style={staticStyles.addCollectionButtonText}>Ajouter une collection</Text>
-    </Pressable>
-  </View>
 
           {decks.length === 0 ? (
             <View style={styles.emptyState}>
@@ -751,6 +739,16 @@ const handleDeleteDeck = async () => {
             />
           )}
         </View>
+
+        {/* Bouton flottant d'ajout de collection : même place que celui de l'accueil,
+            en vert pour le distinguer (ici on crée une collection, pas une carte) */}
+        <Pressable
+          style={styles.fab}
+          onPress={() => { setEditMode(false); setShowAddModal(true); }}
+          accessibilityLabel="Ajouter une collection"
+        >
+          <Ionicons name="add" size={28} color="#fff" />
+        </Pressable>
 
         {/* Modal d'ajout de deck */}
         <AddDeckModal
