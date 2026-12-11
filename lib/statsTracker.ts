@@ -63,6 +63,9 @@ export interface Engagement {
   newToday: number;
   /** Réponses par jour local (120 derniers jours), pour l'historique du profil. */
   dailyCounts: Record<string, number>;
+  /** Série et dernier jour d'étude tels qu'en base (le widget recalcule la série selon le jour). */
+  storedStreak: number;
+  lastStudyDate: string | null;
 }
 
 /** Objectif enregistré en base (0 = "finir mes cartes", pas "aucun objectif"). */
@@ -86,6 +89,8 @@ export const EMPTY_ENGAGEMENT: Engagement = {
   newCardsPerDay: DEFAULT_NEW_CARDS_PER_DAY,
   newToday: 0,
   dailyCounts: {},
+  storedStreak: 0,
+  lastStudyDate: null,
 };
 
 export class StatsTracker {
@@ -239,6 +244,8 @@ export class StatsTracker {
       newCardsPerDay: storedNewLimit(stats.new_cards_per_day),
       newToday: stats.daily_new_counts?.[today] || 0,
       dailyCounts: stats.daily_counts || {},
+      storedStreak: stats.current_streak || 0,
+      lastStudyDate,
     };
   }
 

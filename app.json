@@ -2,7 +2,7 @@
   "expo": {
     "name": "synapse",
     "slug": "synapse",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -20,7 +20,7 @@
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       },
-      "runtimeVersion": "1.1.0"
+      "runtimeVersion": "1.2.0"
     },
     "android": {
       "package": "com.tchitchipa.synapse",
@@ -39,6 +39,24 @@
     "plugins": [
       "expo-router",
       "expo-background-task",
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "Synapse",
+              "label": "Synapse",
+              "description": "Tes cartes à réviser, ton objectif et ta série",
+              "minWidth": "110dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 2,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 3600000
+            }
+          ]
+        }
+      ],
       [
         "expo-notifications",
         {

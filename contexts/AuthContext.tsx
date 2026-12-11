@@ -6,6 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { setGuestMode, isGuestMode } from '../lib/guestMode';
 import { resetLocalData } from '../lib/localDb';
 import { logError } from '../lib/logger';
+import { updateWidget } from '../lib/widget';
 
 interface AuthContextType {
   user: User | null;
@@ -210,6 +211,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const signOut = async () => {
     
     try {
+      // Le widget Android n'affiche plus les cartes du compte qu'on quitte
+      updateWidget(null);
       // Vérifier si on est en mode démo
       const isDemoMode = await AsyncStorage.getItem('isDemoMode');
       

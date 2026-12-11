@@ -31,6 +31,8 @@ import InfoModal from '../components/InfoModal';
 import { Engagement, EMPTY_ENGAGEMENT, ReviewOutcome } from '../lib/statsTracker';
 import { scheduleStreakReminders } from '../lib/streakReminder';
 import { loadBonusIds, saveBonusIds } from '../lib/goalBonus';
+import { updateWidget } from '../lib/widget';
+import { toLocalDateKey } from '../utils/date';
 import {
   enqueueReview, flushOutbox, pendingReviews, applyPending, pendingToday, subscribePendingCount,
   saveCardsCache, loadCardsCache, isNetworkError,
@@ -758,6 +760,22 @@ export default function Home() {
       const withDue = { ...nextEngagement, dueRemaining: goalDue.length };
       setEngagement(withDue);
       scheduleStreakReminders(withDue, due.length);
+
+      // Widget Android : même chiffres que l'accueil, recalculés ensuite selon l'heure
+      const today = toLocalDateKey();
+      const studiedNow = waiting.reviews > 0; // réponses du jour pas encore envoyées
+      updateWidget({
+        day: today,
+        reviews: allCards.filter(card => !isNewCard(card) && card.next_review).map(card => String(card.next_review)),
+        newCount: allCards.filter(card => isNewCard(card)).length,
+        dailyGoal: withDue.dailyGoal,
+        newCardsPerDay: withDue.newCardsPerDay,
+        todayCount: withDue.todayCount,
+        newToday: withDue.newToday,
+        lastStudyDate: studiedNow ? today : withDue.lastStudyDate,
+        currentStreak: studiedNow && withDue.lastStudyDate !== today ? withDue.streak + 1 : withDue.storedStreak,
+        freezes: withDue.freezes,
+      });
     } catch (err) {
       logError('Home.updateHomeScreenCard', err);
       setHomeCard(null); // En cas d'erreur, on n'affiche rien

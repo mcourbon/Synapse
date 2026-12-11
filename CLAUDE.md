@@ -248,6 +248,18 @@ answers are waiting. At startup, a network failure with a stored session enters 
 " · hors ligne" next to the counts. Practice works fully offline (no writes); adding or editing
 cards still needs the network, on purpose (no conflict handling).
 
+### Android home-screen widget (`widget/`, `lib/widget.ts`, `utils/widgetState.ts`)
+
+`react-native-android-widget` pinned to 0.17.2 (last version for Expo < 54; bump it with the SDK).
+Native: shipped with app version / runtime 1.2.0, so OTA updates for 1.1.0 builds no longer
+apply to it and vice versa. Entry point is `index.js` (registers the widget headless task, then
+`expo-router/entry`). The home screen writes a snapshot (`updateWidget`: seen cards' next_review,
+new-card count, goal settings, today's counts, streak data) to AsyncStorage and redraws; Android
+redraws hourly (`updatePeriodMillis`) through `widget/taskHandler.tsx`, which recomputes from
+the snapshot with `widgetState()` (cards become due as days pass, counts reset at midnight) —
+no network in the widget. Tap opens the app. Sign-out clears the snapshot. Android only: there is
+no iOS build (an iOS widget would need a WidgetKit extension and an App Group).
+
 ### Avatar Upload (`lib/avatarUpload.ts`)
 
 Platform-aware: uses base64+FileSystem on mobile, data-URI parsing on web. Deletes old avatars before uploading new ones.
