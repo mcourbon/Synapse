@@ -257,7 +257,10 @@ apply to it and vice versa. Entry point is `index.js` (registers the widget head
 new-card count, goal settings, today's counts, streak data) to AsyncStorage and redraws; Android
 redraws hourly (`updatePeriodMillis`) through `widget/taskHandler.tsx`, which recomputes from
 the snapshot with `widgetState()` (cards become due as days pass, counts reset at midnight) —
-no network in the widget. Tap opens the app. Sign-out clears the snapshot. Android only: there is
+no network in the widget. Tap opens the app. Four widgets to pick from (names in app.json, render
+switch in `renderSynapseWidget`): `Synapse` (2×2 classic), `SynapseMini` (3×1 strip), `SynapseGoal`
+(goal with a progress bar, needs the widget width), `SynapseQuestion` (4×2, a due card's question
+from `snapshot.questions`, rotating hourly). Sign-out clears the snapshot. Android only: there is
 no iOS build (an iOS widget would need a WidgetKit extension and an App Group).
 
 ### Avatar Upload (`lib/avatarUpload.ts`)

@@ -20,6 +20,8 @@ export interface WidgetSnapshot {
   lastStudyDate: string | null;
   currentStreak: number;
   freezes: number;
+  /** Questions de cartes dues (texte brut), pour le widget "Question" */
+  questions?: string[];
 }
 
 export interface WidgetState {
@@ -31,6 +33,8 @@ export interface WidgetState {
   done: boolean;
   allDueGoal: boolean;
   streak: number;
+  /** Question à se remémorer (change toutes les heures), null s'il n'y en a pas */
+  question: string | null;
 }
 
 export function widgetState(snapshot: WidgetSnapshot, now: Date = new Date()): WidgetState {
@@ -50,5 +54,13 @@ export function widgetState(snapshot: WidgetSnapshot, now: Date = new Date()): W
     done: isGoalReached(snapshot.dailyGoal, todayCount, goalRemaining),
     allDueGoal: snapshot.dailyGoal === GOAL_ALL_DUE,
     streak: effectiveStreak(snapshot.lastStudyDate, snapshot.currentStreak, snapshot.freezes, today),
+    question: pickQuestion(snapshot.questions, now),
   };
+}
+
+/** Une question différente chaque heure, dans l'ordre de la liste. */
+function pickQuestion(questions: string[] | undefined, now: Date): string | null {
+  if (!questions || questions.length === 0) return null;
+  const hours = Math.floor(now.getTime() / 3_600_000);
+  return questions[hours % questions.length];
 }

@@ -43,6 +43,7 @@ import { MASTERY_COLORS, MASTERY_LABELS } from '../utils/cardMastery';
 import { hapticSuccess, hapticTick } from '../utils/haptics';
 import { assignDirections, questionText, answerText } from '../utils/direction';
 import RichText from '../components/RichText';
+import { stripRichText } from '../utils/richText';
 import CardImage from '../components/CardImage';
 
 /** Progression des cartes pendant une session (paliers franchis). */
@@ -775,6 +776,13 @@ export default function Home() {
         lastStudyDate: studiedNow ? today : withDue.lastStudyDate,
         currentStreak: studiedNow && withDue.lastStudyDate !== today ? withDue.streak + 1 : withDue.storedStreak,
         freezes: withDue.freezes,
+        // Widget "Question" : questions de cartes dues (texte brut, cartes classiques et
+        // fiches), dans un ordre mélangé, 12 au plus
+        questions: due
+          .map(card => stripRichText(cardTitle(card)).replace(/\s+/g, ' ').trim())
+          .filter(Boolean)
+          .sort(() => Math.random() - 0.5)
+          .slice(0, 12),
       });
     } catch (err) {
       logError('Home.updateHomeScreenCard', err);

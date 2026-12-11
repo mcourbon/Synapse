@@ -19,7 +19,7 @@ const base: WidgetSnapshot = {
 
 test('widget : cartes dues du jour, objectif, série', () => {
   const s = widgetState(base, new Date(2026, 11, 11, 9));
-  assert.deepEqual(s, { due: 32, todayCount: 8, goal: 20, done: false, allDueGoal: false, streak: 5 });
+  assert.deepEqual(s, { due: 32, todayCount: 8, goal: 20, done: false, allDueGoal: false, streak: 5, question: null });
 });
 
 test('widget : le lendemain, compteur à zéro et nouvelles cartes dues', () => {
@@ -37,4 +37,14 @@ test('widget : "finir mes cartes" compte les vues dues + le quota de nouvelles',
   assert.equal(s.done, false);
   const finished = widgetState({ ...base, dailyGoal: GOAL_ALL_DUE, reviews: [at(15)], newCount: 0 }, new Date(2026, 11, 11, 9));
   assert.equal(finished.done, true);
+});
+
+test('widget : la question change chaque heure', () => {
+  const snap = { ...base, questions: ['a', 'b', 'c'] };
+  const h1 = widgetState(snap, new Date(2026, 11, 11, 9, 5)).question;
+  const h1bis = widgetState(snap, new Date(2026, 11, 11, 9, 55)).question;
+  const h2 = widgetState(snap, new Date(2026, 11, 11, 10, 5)).question;
+  assert.equal(h1, h1bis);
+  assert.notEqual(h1, h2);
+  assert.ok(['a', 'b', 'c'].includes(String(h2)));
 });

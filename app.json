@@ -46,10 +46,43 @@
             {
               "name": "Synapse",
               "label": "Synapse",
-              "description": "Tes cartes à réviser, ton objectif et ta série",
+              "description": "Cartes à réviser, objectif et série",
               "minWidth": "110dp",
               "minHeight": "110dp",
               "targetCellWidth": 2,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 3600000
+            },
+            {
+              "name": "SynapseMini",
+              "label": "Synapse Mini",
+              "description": "Tout sur une ligne",
+              "minWidth": "180dp",
+              "minHeight": "40dp",
+              "targetCellWidth": 3,
+              "targetCellHeight": 1,
+              "resizeMode": "horizontal",
+              "updatePeriodMillis": 3600000
+            },
+            {
+              "name": "SynapseGoal",
+              "label": "Synapse Objectif",
+              "description": "Ton objectif du jour avec une barre de progression",
+              "minWidth": "110dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 2,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 3600000
+            },
+            {
+              "name": "SynapseQuestion",
+              "label": "Synapse Question",
+              "description": "Une question à te remémorer, qui change chaque heure",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
               "targetCellHeight": 2,
               "resizeMode": "horizontal|vertical",
               "updatePeriodMillis": 3600000

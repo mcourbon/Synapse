@@ -1,15 +1,18 @@
 // lib/widget.ts
-// Lien entre l'app et le widget Android (widget/). L'accueil enregistre un instantané
-// (saveWidgetSnapshot) puis redessine le widget ; le widget relit cet instantané hors
-// de l'app (widget/taskHandler.tsx). Sans effet sur iOS et le web.
+// Lien entre l'app et les widgets Android (widget/). L'accueil enregistre un instantané
+// (updateWidget) puis redessine les widgets posés ; Android les redessine aussi seul
+// (widget/taskHandler.tsx) depuis ce même instantané. Sans effet sur iOS et le web.
 import React from 'react';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { logError } from './logger';
 import { widgetState, type WidgetSnapshot } from '../utils/widgetState';
-import { SynapseWidget } from '../widget/SynapseWidget';
+import {
+  palette, EmptyWidget, SynapseWidget, SynapseMiniWidget, SynapseGoalWidget, SynapseQuestionWidget,
+} from '../widget/SynapseWidget';
 
-export const WIDGET_NAME = 'Synapse';
+/** Noms déclarés dans app.json (plugin react-native-android-widget). */
+export const WIDGET_NAMES = ['Synapse', 'SynapseMini', 'SynapseGoal', 'SynapseQuestion'] as const;
 const SNAPSHOT_KEY = 'widgetSnapshot';
 
 export async function loadWidgetSnapshot(): Promise<WidgetSnapshot | null> {
@@ -29,20 +32,33 @@ async function isDarkTheme(): Promise<boolean> {
   }
 }
 
-/** Le widget à dessiner, d'après le dernier instantané et l'heure actuelle. */
-export async function renderSynapseWidget(): Promise<React.JSX.Element> {
+/** Le widget `name` à dessiner (largeur en dp), d'après le dernier instantané et l'heure. */
+export async function renderSynapseWidget(name: string, width: number): Promise<React.JSX.Element> {
   const [snapshot, dark] = await Promise.all([loadWidgetSnapshot(), isDarkTheme()]);
-  return React.createElement(SynapseWidget, { state: snapshot ? widgetState(snapshot) : null, dark });
+  const c = palette(dark);
+  if (!snapshot) return React.createElement(EmptyWidget, { c });
+  const state = widgetState(snapshot);
+  switch (name) {
+    case 'SynapseMini': return React.createElement(SynapseMiniWidget, { state, c });
+    case 'SynapseGoal': return React.createElement(SynapseGoalWidget, { state, c, width });
+    case 'SynapseQuestion': return React.createElement(SynapseQuestionWidget, { state, c });
+    default: return React.createElement(SynapseWidget, { state, c });
+  }
 }
 
-/** Enregistre l'instantané et redessine les widgets posés sur l'écran d'accueil. */
+/** Enregistre l'instantané et redessine tous les widgets posés sur l'écran d'accueil. */
 export async function updateWidget(snapshot: WidgetSnapshot | null): Promise<void> {
   if (Platform.OS !== 'android') return;
   try {
     if (snapshot) await AsyncStorage.setItem(SNAPSHOT_KEY, JSON.stringify(snapshot));
     else await AsyncStorage.removeItem(SNAPSHOT_KEY); // déconnexion : plus de données affichées
     const { requestWidgetUpdate } = require('react-native-android-widget');
-    await requestWidgetUpdate({ widgetName: WIDGET_NAME, renderWidget: renderSynapseWidget });
+    for (const widgetName of WIDGET_NAMES) {
+      await requestWidgetUpdate({
+        widgetName,
+        renderWidget: (info: { width: number }) => renderSynapseWidget(widgetName, info.width),
+      });
+    }
   } catch (error) {
     logError('widget.update', error);
   }
