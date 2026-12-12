@@ -7,7 +7,8 @@
 //  - SynapseGoal : l'objectif du jour en grand, avec une barre de progression (2×2)
 //  - SynapseQuestion : une question à se remémorer, qui change chaque heure (4×2)
 import React from 'react';
-import { FlexWidget, TextWidget } from 'react-native-android-widget';
+import { FlexWidget, SvgWidget, TextWidget } from 'react-native-android-widget';
+import { checkCircleSvg, flameSvg } from './icons';
 import type { WidgetState } from '../utils/widgetState';
 
 type Palette = { bg: `#${string}`; text: `#${string}`; muted: `#${string}`; primary: `#${string}`; done: `#${string}`; flame: `#${string}`; track: `#${string}` };
@@ -25,8 +26,26 @@ function plural(n: number, word: string) {
 }
 
 function goalLine(state: WidgetState) {
-  if (state.done) return 'Objectif atteint ✓';
+  if (state.done) return 'Objectif atteint';
   return `${state.allDueGoal ? "Aujourd'hui" : 'Objectif'} : ${state.todayCount} / ${state.goal}`;
+}
+
+/** Le check de l'app (checkmark-circle), à la place du caractère ✓. */
+function Check({ c, size }: { c: Palette; size: number }) {
+  return <SvgWidget svg={checkCircleSvg(c.done)} style={{ width: size, height: size }} />;
+}
+
+/** Ligne d'objectif ; atteint : check + texte vert. */
+function GoalLine({ state, c, size = 12 }: { state: WidgetState; c: Palette; size?: number }) {
+  if (!state.done) {
+    return <TextWidget text={goalLine(state)} style={{ fontSize: size, fontWeight: '700', color: c.primary }} maxLines={1} />;
+  }
+  return (
+    <FlexWidget style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <Check c={c} size={size + 3} />
+      <TextWidget text={` ${goalLine(state)}`} style={{ fontSize: size, fontWeight: '700', color: c.done }} maxLines={1} />
+    </FlexWidget>
+  );
 }
 
 /** Aucune donnée : l'app n'a pas encore été ouverte depuis l'ajout du widget. */
@@ -39,10 +58,15 @@ export function EmptyWidget({ c }: { c: Palette }) {
   );
 }
 
+/** Série : la flamme de l'app (Ionicons flame) + le nombre, comme le badge de l'accueil. */
 function Streak({ state, c, size = 14 }: { state: WidgetState; c: Palette; size?: number }) {
-  return state.streak > 0
-    ? <TextWidget text={`🔥 ${state.streak}`} style={{ fontSize: size, fontWeight: '700', color: c.flame }} />
-    : <TextWidget text=" " style={{ fontSize: size }} />;
+  if (state.streak <= 0) return <TextWidget text=" " style={{ fontSize: size }} />;
+  return (
+    <FlexWidget style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <SvgWidget svg={flameSvg(c.flame)} style={{ width: size + 4, height: size + 4 }} />
+      <TextWidget text={` ${state.streak}`} style={{ fontSize: size, fontWeight: '700', color: c.text }} />
+    </FlexWidget>
+  );
 }
 
 // ---- 1. Classique ----
@@ -55,10 +79,12 @@ export function SynapseWidget({ state, c }: { state: WidgetState; c: Palette }) 
         <Streak state={state} c={c} />
       </FlexWidget>
       <FlexWidget style={{ width: 'match_parent' }}>
-        <TextWidget text={allDone ? '✓' : String(state.due)} style={{ fontSize: 38, fontWeight: '800', color: allDone ? c.done : c.text }} />
-        <TextWidget text={allDone ? 'Tout est révisé' : state.due > 1 ? 'cartes à réviser' : 'carte à réviser'} style={{ fontSize: 13, fontWeight: '600', color: c.muted }} />
+        {allDone
+          ? <Check c={c} size={40} />
+          : <TextWidget text={String(state.due)} style={{ fontSize: 38, fontWeight: '800', color: c.text }} />}
+        <TextWidget text={allDone ? 'Tout est révisé' : state.due > 1 ? 'cartes à réviser' : 'carte à réviser'} style={{ fontSize: 13, fontWeight: '600', color: c.muted, marginTop: allDone ? 4 : 0 }} />
       </FlexWidget>
-      <TextWidget text={goalLine(state)} style={{ fontSize: 12, fontWeight: '700', color: state.done ? c.done : c.primary }} maxLines={1} />
+      <GoalLine state={state} c={c} />
     </FlexWidget>
   );
 }
@@ -69,15 +95,17 @@ export function SynapseMiniWidget({ state, c }: { state: WidgetState; c: Palette
   return (
     <FlexWidget clickAction="OPEN_APP" style={{ ...fill, backgroundColor: c.bg, borderRadius: RADIUS, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
       <FlexWidget style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <TextWidget text={allDone ? '✓' : String(state.due)} style={{ fontSize: 24, fontWeight: '800', color: allDone ? c.done : c.text }} />
+        {allDone
+          ? <Check c={c} size={22} />
+          : <TextWidget text={String(state.due)} style={{ fontSize: 24, fontWeight: '800', color: c.text }} />}
         <TextWidget text={allDone ? '  Tout est révisé' : '  à réviser'} style={{ fontSize: 13, fontWeight: '600', color: c.muted }} />
       </FlexWidget>
       <FlexWidget style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <TextWidget
-          text={state.done ? '✓ objectif' : `${state.todayCount}/${state.goal}`}
-          style={{ fontSize: 13, fontWeight: '700', color: state.done ? c.done : c.primary }}
-        />
-        {state.streak > 0 && <TextWidget text={`   🔥 ${state.streak}`} style={{ fontSize: 13, fontWeight: '700', color: c.flame }} />}
+        {state.done
+          ? <Check c={c} size={16} />
+          : <TextWidget text={`${state.todayCount}/${state.goal}`} style={{ fontSize: 13, fontWeight: '700', color: c.primary }} />}
+        {state.streak > 0 && <TextWidget text="   " style={{ fontSize: 13 }} />}
+        {state.streak > 0 && <Streak state={state} c={c} size={13} />}
       </FlexWidget>
     </FlexWidget>
   );
@@ -96,10 +124,14 @@ export function SynapseGoalWidget({ state, c, width }: { state: WidgetState; c: 
         <Streak state={state} c={c} size={13} />
       </FlexWidget>
       <FlexWidget style={{ width: 'match_parent' }}>
-        <TextWidget
-          text={state.done ? 'Atteint ✓' : `${state.todayCount} / ${state.goal}`}
-          style={{ fontSize: 30, fontWeight: '800', color: state.done ? c.done : c.text }}
-        />
+        {state.done ? (
+          <FlexWidget style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Check c={c} size={30} />
+            <TextWidget text=" Atteint" style={{ fontSize: 26, fontWeight: '800', color: c.done }} />
+          </FlexWidget>
+        ) : (
+          <TextWidget text={`${state.todayCount} / ${state.goal}`} style={{ fontSize: 30, fontWeight: '800', color: c.text }} />
+        )}
         <FlexWidget style={{ width: barWidth, height: 8, borderRadius: 4, backgroundColor: c.track, marginTop: 8, flexDirection: 'row' }}>
           {filled > 0 && <FlexWidget style={{ width: filled, height: 8, borderRadius: 4, backgroundColor: state.done ? c.done : c.primary }} />}
         </FlexWidget>
@@ -121,12 +153,14 @@ export function SynapseQuestionWidget({ state, c }: { state: WidgetState; c: Pal
         <TextWidget text={state.question ? 'Tu te souviens ?' : 'Synapse'} style={{ fontSize: 13, fontWeight: '700', color: c.primary }} />
         <Streak state={state} c={c} size={13} />
       </FlexWidget>
-      <TextWidget
-        text={state.question ?? "Tout est révisé pour aujourd'hui ✓"}
-        style={{ fontSize: state.question ? 18 : 16, fontWeight: '700', color: state.question ? c.text : c.done }}
-        maxLines={3}
-        truncate="END"
-      />
+      {state.question ? (
+        <TextWidget text={state.question} style={{ fontSize: 18, fontWeight: '700', color: c.text }} maxLines={3} truncate="END" />
+      ) : (
+        <FlexWidget style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <Check c={c} size={22} />
+          <TextWidget text="  Tout est révisé pour aujourd'hui" style={{ fontSize: 16, fontWeight: '700', color: c.done }} maxLines={2} />
+        </FlexWidget>
+      )}
       <TextWidget
         text={state.due > 0 ? `${plural(state.due, 'carte')} à réviser · touche pour la réponse` : goalLine(state)}
         style={{ fontSize: 12, fontWeight: '600', color: c.muted }}
