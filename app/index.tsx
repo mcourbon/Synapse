@@ -43,6 +43,8 @@ import { MASTERY_COLORS, MASTERY_LABELS } from '../utils/cardMastery';
 import { hapticSuccess, hapticTick } from '../utils/haptics';
 import { assignDirections, questionText, answerText } from '../utils/direction';
 import RichText from '../components/RichText';
+import SpeakButton from '../components/SpeakButton';
+import { speechLangFor } from '../utils/speech';
 import { stripRichText } from '../utils/richText';
 import CardImage from '../components/CardImage';
 
@@ -797,7 +799,7 @@ export default function Home() {
       .from('cards')
       .select(`
         *,
-        decks!inner(user_id, name, color, both_directions)
+        decks!inner(*)
       `)
       .eq('decks.user_id', user.id)
       .order('created_at', { ascending: false });
@@ -1496,6 +1498,12 @@ export default function Home() {
                               <RichText text={line} />
                             </Animated.Text>
                           ))}
+                          {mode === 'review' && (
+                            <SpeakButton
+                              text={currentFicheSteps.slice(0, revealedSteps).join('. ')}
+                              lang={speechLangFor(currentCard?.decks, 'question')}
+                            />
+                          )}
                         </ScrollView>
                         <Text style={styles.ficheHint}>
                           {answerReady
@@ -1524,6 +1532,12 @@ export default function Home() {
                           <Animated.Text selectable={false} style={[styles.cardText, { color: textTint }]}>
                             <RichText text={mode === 'home' ? getCardTextMessage() : currentCard && questionText(currentCard)} />
                           </Animated.Text>
+                          {mode === 'review' && currentCard && (
+                            <SpeakButton
+                              text={questionText(currentCard)}
+                              lang={speechLangFor(currentCard.decks, 'question', !!currentCard.reversed)}
+                            />
+                          )}
                           {mode === 'home' && !!getCardSubtitle() && (
                             <Text style={styles.homeSubtitle}>{getCardSubtitle()}</Text>
                           )}
@@ -1544,6 +1558,12 @@ export default function Home() {
                               <Animated.Text selectable={false} style={[styles.cardText, { color: textTint }]}>
                                 <RichText text={currentCard && answerText(currentCard)} />
                               </Animated.Text>
+                              {currentCard && (
+                                <SpeakButton
+                                  text={answerText(currentCard)}
+                                  lang={speechLangFor(currentCard.decks, 'answer', !!currentCard.reversed)}
+                                />
+                              )}
                             </ScrollView>
                           </Animated.View>
                         )}

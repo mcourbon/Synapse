@@ -20,6 +20,8 @@ import ToggleSwitch from '../../components/ToggleSwitch';
 import { removeCardImage } from '../../lib/cardImages';
 import { isNetworkError, loadDecksCache, loadCardsCache, mergeDeckCardsIntoCache, pendingReviews, applyPending } from '../../lib/offline';
 import RichText from '../../components/RichText';
+import SpeakButton from '../../components/SpeakButton';
+import { speechLangFor } from '../../utils/speech';
 import CardImage from '../../components/CardImage';
 import { logError } from '../../lib/logger';
 import { filterAndSortCards, cardCategories, CARD_SORT_LABELS, type CardSort } from '../../utils/cardFilter';
@@ -818,7 +820,14 @@ titleUnderline: {
         // Garde le cache hors ligne à jour (cartes ajoutées, modifiées, supprimées ici)
         mergeDeckCardsIntoCache(user.id, String(id), (cardsData || []).map((card: any) => ({
           ...card,
-          decks: { user_id: user.id, name: deckData.name, color: deckData.color, both_directions: deckData.both_directions },
+          decks: {
+            user_id: user.id,
+            name: deckData.name,
+            color: deckData.color,
+            both_directions: deckData.both_directions,
+            speech_front_lang: deckData.speech_front_lang ?? null,
+            speech_back_lang: deckData.speech_back_lang ?? null,
+          },
         })));
       }
 
@@ -1583,6 +1592,10 @@ titleUnderline: {
                             <RichText text={line} />
                           </Animated.Text>
                         ))}
+                        <SpeakButton
+                          text={trainingFicheSteps.slice(0, revealedSteps).join('. ')}
+                          lang={speechLangFor(deck, 'question')}
+                        />
                       </ScrollView>
                     </View>
                     <Text style={styles.ficheHint}>
@@ -1611,6 +1624,10 @@ titleUnderline: {
                         <Animated.Text selectable={false} style={[styles.cardText, { color: textTint }]}>
                           <RichText text={questionText(trainingCard)} />
                         </Animated.Text>
+                        <SpeakButton
+                          text={questionText(trainingCard)}
+                          lang={speechLangFor(deck, 'question', !!trainingCard.reversed)}
+                        />
                       </ScrollView>
                     </View>
 
@@ -1636,6 +1653,10 @@ titleUnderline: {
                           <Animated.Text selectable={false} style={[styles.cardText, { color: textTint }]}>
                             <RichText text={answerText(trainingCard)} />
                           </Animated.Text>
+                          <SpeakButton
+                            text={answerText(trainingCard)}
+                            lang={speechLangFor(deck, 'answer', !!trainingCard.reversed)}
+                          />
                         </ScrollView>
                       </Animated.View>
                     )}

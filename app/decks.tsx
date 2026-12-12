@@ -7,6 +7,8 @@ import { supabase } from '../lib/supabase';
 import { logError } from '../lib/logger';
 import { Deck } from '../types/database';
 import AddDeckModal from '../components/AddDeckModal';
+import SpeechLanguageField, { SpeechLangs } from '../components/SpeechLanguageField';
+import { cleanSpeechLang, isSpeechEnabled } from '../utils/speech';
 import ConfirmModal from '../components/ConfirmModal';
 import Toast from '../components/Toast';
 import { useAuth } from '../contexts/AuthContext';
@@ -90,6 +92,7 @@ export default function Decks() {
   const [selectedDeck, setSelectedDeck] = useState<Deck | null>(null);
   const [newDeckName, setNewDeckName] = useState('');
   const [newDeckDescription, setNewDeckDescription] = useState('');
+  const [newDeckSpeech, setNewDeckSpeech] = useState<SpeechLangs>({ front: null, back: null });
   const [editingDeck, setEditingDeck] = useState(false);
   const [deletingDeck, setDeletingDeck] = useState(false);
   const [toast, setToast] = useState({ visible: false, message: '', type: 'success' as 'success' | 'error' });
@@ -525,7 +528,16 @@ const handleUpdateDeck = async () => {
   try {
     const { error } = await supabase
       .from('decks')
-      .update({ name: trimmedName, description: trimmedDescription || null })
+      .update({
+        name: trimmedName,
+        description: trimmedDescription || null,
+        // Colonnes de la migration 20261212120000 : envoyées seulement si la lecture est ou
+        // était activée, pour qu'une base sans la migration accepte toujours la modification.
+        ...((isSpeechEnabled(selectedDeck) || newDeckSpeech.front || newDeckSpeech.back) ? {
+          speech_front_lang: cleanSpeechLang(newDeckSpeech.front),
+          speech_back_lang: cleanSpeechLang(newDeckSpeech.back),
+        } : {}),
+      })
       .eq('id', selectedDeck.id)
       .eq('user_id', user.id);
 
@@ -644,6 +656,7 @@ const handleDeleteDeck = async () => {
             setSelectedDeck(item);
             setNewDeckName(item.name);
             setNewDeckDescription(item.description || '');
+            setNewDeckSpeech({ front: item.speech_front_lang ?? null, back: item.speech_back_lang ?? null });
             setShowEditDeckModal(true);
           }
         }}
@@ -868,6 +881,9 @@ const handleDeleteDeck = async () => {
         <Text style={{ fontSize: 12, color: theme.textSecondary }}>
           {newDeckDescription.length}/200
         </Text>
+      </View>
+      <View style={{ marginBottom: 20 }}>
+        <SpeechLanguageField value={newDeckSpeech} onChange={setNewDeckSpeech} disabled={editingDeck} />
       </View>
       <View style={styles.editDeckButtons}>
         <Pressable onPress={() => setShowEditDeckModal(false)}>

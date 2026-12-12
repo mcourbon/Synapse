@@ -15,6 +15,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
+import SpeechLanguageField, { SpeechLangs } from './SpeechLanguageField';
+import { cleanSpeechLang } from '../utils/speech';
 
 // Couleurs hardcodées — module level (iOS safe, jamais dans StyleSheet inside component)
 const staticStyles = StyleSheet.create({
@@ -56,6 +58,7 @@ export default function AddDeckModal({
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [selectedColor, setSelectedColor] = useState(DECK_COLORS[0].value);
+  const [speechLangs, setSpeechLangs] = useState<SpeechLangs>({ front: null, back: null });
   const [loading, setLoading] = useState(false);
   const { user } = useAuth();
   const { theme, isDark } = useTheme();
@@ -259,7 +262,13 @@ export default function AddDeckModal({
         name: cleanName,
         description: cleanDescription || null,
         color: selectedColor,
-        user_id: user.id
+        user_id: user.id,
+        // Colonnes ajoutées par la migration 20261212120000 : envoyées seulement si la
+        // lecture est activée, pour qu'une base sans la migration accepte toujours l'insert.
+        ...((speechLangs.front || speechLangs.back) ? {
+          speech_front_lang: cleanSpeechLang(speechLangs.front),
+          speech_back_lang: cleanSpeechLang(speechLangs.back),
+        } : {}),
       };
       
       
@@ -282,6 +291,7 @@ export default function AddDeckModal({
       setName('');
       setDescription('');
       setSelectedColor(DECK_COLORS[0].value);
+      setSpeechLangs({ front: null, back: null });
       
       
       // Confirmation affichée par l'écran parent (Toast), pas d'Alert native
@@ -305,6 +315,7 @@ export default function AddDeckModal({
     setName('');
     setDescription('');
     setSelectedColor(DECK_COLORS[0].value);
+    setSpeechLangs({ front: null, back: null });
     setLoading(false);
     onClose();
   };
@@ -443,6 +454,11 @@ export default function AddDeckModal({
                 <Text style={styles.colorName}>
                   {DECK_COLORS.find(c => c.value === selectedColor)?.name}
                 </Text>
+              </View>
+
+              {/* Lecture à voix haute */}
+              <View style={styles.inputGroup}>
+                <SpeechLanguageField value={speechLangs} onChange={setSpeechLangs} disabled={loading} />
               </View>
 
               {/* Preview */}

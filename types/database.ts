@@ -6,6 +6,9 @@ export interface Deck {
   color?: string;
   // Révision dans les deux sens (cf. utils/direction.ts)
   both_directions?: boolean;
+  // Lecture à voix haute (cf. utils/speech.ts) : langue BCP 47 de chaque côté, null = désactivée
+  speech_front_lang?: string | null;
+  speech_back_lang?: string | null;
   user_id: string;
   created_at: string;
   updated_at?: string;
