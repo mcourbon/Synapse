@@ -13,7 +13,10 @@ const W = [
   0.94, 2.18, 0.05, 0.34, 1.26, 0.29, 2.61,
 ];
 
-const REQUESTED_RETENTION = 0.9; // rétention cible : 90%
+// Rétention cible : on revoit une carte quand on a encore 95 % de chances de s'en souvenir.
+// À 90 % (défaut FSRS), une carte sue d'affilée revenait après 2, 7, 21, 58, 145 jours :
+// trop espacé à l'usage. À 95 % : 1, 2, 4, 8, 15, 27, 47, 80 jours.
+const REQUESTED_RETENTION = 0.95;
 const DECAY_FACTOR = 9; // cf. formule de rétrécissement ci-dessous
 
 export type ReviewResponse = 'hard' | 'medium' | 'easy';

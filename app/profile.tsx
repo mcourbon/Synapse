@@ -16,6 +16,7 @@ import InfoModal from '../components/InfoModal';
 import StatTile from '../components/StatTile';
 import ConfirmModal from '../components/ConfirmModal';
 import ImportCsvModal from '../components/ImportCsvModal';
+import ExportCsvModal from '../components/ExportCsvModal';
 import ToggleSwitch from '../components/ToggleSwitch';
 import ReviewForecastChart from '../components/ReviewForecastChart';
 import ActivityHistoryChart from '../components/ActivityHistoryChart';
@@ -33,6 +34,7 @@ export default function Profile() {
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
+  const [showExportModal, setShowExportModal] = useState(false);
   const [showDeleteAccountModal, setShowDeleteAccountModal] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
@@ -918,6 +920,16 @@ avatarPlaceholder: {
               <Ionicons name="chevron-forward" size={20} color={theme.textSecondary} />
             </Pressable>
 
+            <Pressable
+              style={dynamicStyles.settingItem}
+              onPress={() => setShowExportModal(true)}>
+              <View style={styles.settingLeft}>
+                <Ionicons name="cloud-download-outline" size={24} color={theme.textSecondary} />
+                <Text style={dynamicStyles.settingText}>Exporter une collection</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color={theme.textSecondary} />
+            </Pressable>
+
             {!(user as any)?.isGuest && (
               <View style={dynamicStyles.settingItem}>
                 <View style={styles.settingLeft}>
@@ -1063,6 +1075,8 @@ avatarPlaceholder: {
             confirmColor={theme.error}
             isLoading={deletingAccount}
           />
+
+          <ExportCsvModal visible={showExportModal} onClose={() => setShowExportModal(false)} />
 
           {/* Import CSV Modal */}
           <ImportCsvModal

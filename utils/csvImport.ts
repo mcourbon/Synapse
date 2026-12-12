@@ -1,6 +1,9 @@
 // utils/csvImport.ts
 // Parsing CSV pur (pas d'I/O) — colonnes reconnues par nom (recto/verso/categories et
 // variantes courantes), ou par position (col 0/1/2) si le fichier n'a pas d'en-tête.
+// Une ligne sans verso dont le recto a plusieurs lignes est une fiche (cf. utils/fiche.ts),
+// comme l'export (utils/csvExport.ts) les écrit.
+import { CARD_TEXT_MAX_LENGTH, FICHE_MAX_LENGTH } from './fiche.ts';
 
 export interface ParsedCard {
   front: string;
@@ -114,7 +117,8 @@ export function parseCsvContent(text: string): CsvParseResult {
     const front = (r[frontIdx] ?? '').trim();
     const back = (r[backIdx] ?? '').trim();
 
-    if (!front || !back) {
+    const isFiche = !back && front.split('\n').filter(line => line.trim()).length >= 2;
+    if (!front || (!back && !isFiche)) {
       skippedRows++;
       continue;
     }
@@ -131,8 +135,8 @@ export function parseCsvContent(text: string): CsvParseResult {
     }
 
     cards.push({
-      front: front.slice(0, 300),
-      back: back.slice(0, 300),
+      front: front.slice(0, isFiche ? FICHE_MAX_LENGTH : CARD_TEXT_MAX_LENGTH),
+      back: back.slice(0, CARD_TEXT_MAX_LENGTH),
       categories,
     });
   }

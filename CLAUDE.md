@@ -130,6 +130,13 @@ separated by a blank line (a `#` heading also starts a block), first line = titl
 bullets stripped, one-line blocks skipped, fiches over 1000 chars split with a
 "(suite)" title.
 
+CSV export (Profil > Exporter une collection, `components/ExportCsvModal.tsx`): one collection
+per file, `utils/csvExport.ts` writes `recto,verso,categories` (UTF-8 BOM for Excel, `;` between
+categories, fiches with an empty verso) and the import reads it back (a row with an empty verso
+and a multi-line recto is a fiche). Saved by `lib/csvFileWriter.ts`: Android lets the user pick a
+folder (expo-file-system Storage Access Framework, no new native module), web downloads, iOS
+opens the share sheet. Images are not exported.
+
 Native root background is synced to theme via expo-system-ui in ThemeContext, fixing
 an earlier, separate white-flash issue on screen transitions elsewhere in the app —
 see git history.
@@ -152,7 +159,7 @@ instead of the login screen.
 
 ### Spaced Repetition (`utils/fsrs.ts`)
 
-FSRS (Free Spaced Repetition Scheduler), FSRS-4.5 default weights. Responses `hard` / `medium` / `easy` map to FSRS grades Again(1)/Good(3)/Easy(4); the app now only sends `hard` and `medium` (see "Answering" above). Models memory via `stability` (days until recall probability decays to 90%) and `difficulty` (1–10). `hard` doesn't apply the computed long-term interval — it sets `next_review` ~5 minutes later, same as the old system. It only counts a lapse when the card was already known (`interval` ≥ 1 day), as in FSRS/Anki: failing a card while learning it, or again in the same session, adds none. Includes ±5% fuzz factor to prevent review clustering.
+FSRS (Free Spaced Repetition Scheduler), FSRS-4.5 default weights. Requested retention is 95 % (not the FSRS default 90 %, which felt too spaced: 2, 7, 21, 58 days for a card always known; now 1, 2, 4, 8, 15, 27…). Responses `hard` / `medium` / `easy` map to FSRS grades Again(1)/Good(3)/Easy(4); the app now only sends `hard` and `medium` (see "Answering" above). Models memory via `stability` (days until recall probability decays to 90%) and `difficulty` (1–10). `hard` doesn't apply the computed long-term interval — it sets `next_review` ~5 minutes later, same as the old system. It only counts a lapse when the card was already known (`interval` ≥ 1 day), as in FSRS/Anki: failing a card while learning it, or again in the same session, adds none. Includes ±5% fuzz factor to prevent review clustering.
 
 Key card fields: `stability`, `difficulty` (both nullable — new/unreviewed cards), `interval` (days), `lapses`, `next_review`. `repetitions` is a UI-only "win streak" counter (increments on success, resets on `hard`), not consumed by the scheduling algorithm itself.
 
@@ -220,6 +227,12 @@ separate update, so a DB without the migration still works (engagement just stay
   (Monday-based) over the last 12 weeks, from `daily_counts` (`Engagement.dailyCounts`).
 - **Add buttons**: floating `+` bottom right everywhere: blue = add a card (home, deck screen),
   green = add a collection (collections screen).
+
+### Duplicate warning (`utils/duplicates.ts`)
+
+The add-card modal loads the target deck's questions and warns (without blocking) when
+the typed question, or a fiche's title, already exists: compared after `stripRichText`,
+lowercased, accents/extra spaces/trailing punctuation removed (`questionKey`).
 
 ### Card formatting and images
 

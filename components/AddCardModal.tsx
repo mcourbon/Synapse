@@ -1,5 +1,5 @@
 // components/AddCardModal.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Modal,
   View,
@@ -24,10 +24,13 @@ import { CARD_TEXT_MAX_LENGTH, FICHE_MAX_LENGTH } from '../utils/fiche';
 import { useFormatting, LabelWithFormat } from './FormatButtons';
 import CardImageField, { CardImageValue } from './CardImageField';
 import { uploadCardImage, removeCardImage } from '../lib/cardImages';
+import { questionKey, isDuplicateQuestion } from '../utils/duplicates';
 
 
 // Couleurs hardcodées — module level (iOS safe, jamais dans StyleSheet inside component)
 const staticStyles = StyleSheet.create({
+  duplicateRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+  duplicateText: { fontSize: 13, fontWeight: '600', flexShrink: 1 },
   saveButtonText: {
     color: '#fff',
     fontSize: 16,
@@ -85,6 +88,13 @@ export default function AddCardModal({
   const [selectedDeckId, setSelectedDeckId] = useState<string>('');
   const [showAddDeckModal, setShowAddDeckModal] = useState(false);
   
+  // Questions déjà présentes dans la collection, pour prévenir d'un doublon (sans bloquer)
+  const [existingKeys, setExistingKeys] = useState<ReadonlySet<string>>(new Set());
+  const isDuplicate = useMemo(
+    () => isDuplicateQuestion({ front, back: cardIsFiche ? '' : back }, existingKeys),
+    [front, back, cardIsFiche, existingKeys],
+  );
+
   // États pour les catégories
   const [existingCategories, setExistingCategories] = useState<string[]>([]);
   const [filteredCategories, setFilteredCategories] = useState<string[]>([]);
@@ -340,6 +350,7 @@ export default function AddCardModal({
     const targetDeckId = deckId || selectedDeckId;
     if (targetDeckId && visible) {
       fetchExistingCategories(targetDeckId);
+      fetchExistingQuestions(targetDeckId);
     }
   }, [deckId, selectedDeckId, visible]);
 
@@ -378,6 +389,17 @@ export default function AddCardModal({
       // Sans la liste des decks, impossible de choisir où ranger la carte
       logError('AddCardModal.fetchDecks', err);
       Alert.alert('Erreur', 'Impossible de charger les decks');
+    }
+  };
+
+  const fetchExistingQuestions = async (targetDeckId: string) => {
+    setExistingKeys(new Set());
+    try {
+      const { data, error } = await supabase.from('cards').select('front, back').eq('deck_id', targetDeckId);
+      if (error) throw error;
+      setExistingKeys(new Set((data ?? []).map(card => questionKey(card))));
+    } catch (error) {
+      logError('AddCardModal.fetchExistingQuestions', error); // hors ligne : pas d'alerte, rien de bloqué
     }
   };
 
@@ -646,6 +668,14 @@ export default function AddCardModal({
                   <Text style={{ fontSize: 12, color: front.length >= frontMaxLength ? '#EF4444' : front.length > frontMaxLength * 0.9 ? '#F59E0B' : theme.textSecondary, textAlign: 'right', marginTop: 4 }}>
                     {front.length}/{frontMaxLength}
                   </Text>
+                  {isDuplicate && (
+                    <View style={staticStyles.duplicateRow}>
+                      <Ionicons name="alert-circle" size={15} color={theme.warning} />
+                      <Text style={[staticStyles.duplicateText, { color: theme.warning }]}>
+                        {cardIsFiche ? 'Une fiche avec ce titre existe déjà dans la collection' : 'Cette question existe déjà dans la collection'}
+                      </Text>
+                    </View>
+                  )}
                 </View>
 
                 {!cardIsFiche && (
