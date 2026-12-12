@@ -52,6 +52,20 @@ export async function updateWidget(snapshot: WidgetSnapshot | null): Promise<voi
   try {
     if (snapshot) await AsyncStorage.setItem(SNAPSHOT_KEY, JSON.stringify(snapshot));
     else await AsyncStorage.removeItem(SNAPSHOT_KEY); // déconnexion : plus de données affichées
+    await refreshWidgets();
+  } catch (error) {
+    logError('widget.update', error);
+  }
+}
+
+/**
+ * Redessine les widgets posés depuis l'instantané enregistré (sans le changer). Appelé
+ * aussi par la tâche de fond (lib/notifications.ts) : la mise à jour horaire d'Android
+ * (updatePeriodMillis) est souvent retardée ou bloquée par l'économie de batterie.
+ */
+export async function refreshWidgets(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  try {
     const { requestWidgetUpdate } = require('react-native-android-widget');
     for (const widgetName of WIDGET_NAMES) {
       await requestWidgetUpdate({
