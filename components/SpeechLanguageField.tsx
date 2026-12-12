@@ -5,7 +5,8 @@ import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../contexts/ThemeContext';
 import ToggleSwitch from './ToggleSwitch';
-import { SPEECH_LANGUAGES } from '../utils/speech';
+import { SPEECH_LANGUAGES, speechLanguageLabel } from '../utils/speech';
+import { useMissingVoices, openVoiceInstall } from '../lib/speechVoices';
 
 export interface SpeechLangs {
   front: string | null;
@@ -19,6 +20,7 @@ interface SpeechLanguageFieldProps {
 }
 
 const DEFAULT_LANG = 'fr-FR';
+const MISSING_COLOR = '#F59E0B';
 
 function LanguageChips({
   label,
@@ -69,6 +71,7 @@ function LanguageChips({
 export default function SpeechLanguageField({ value, onChange, disabled }: SpeechLanguageFieldProps) {
   const { theme } = useTheme();
   const enabled = !!value.front || !!value.back;
+  const missing = useMissingVoices(enabled ? [value.front, value.back] : []);
 
   const handleToggle = (on: boolean) => {
     onChange(on ? { front: DEFAULT_LANG, back: DEFAULT_LANG } : { front: null, back: null });
@@ -102,6 +105,15 @@ export default function SpeechLanguageField({ value, onChange, disabled }: Speec
             onSelect={code => onChange({ ...value, back: code })}
             disabled={disabled}
           />
+          {missing.map(code => (
+            <Pressable key={code} style={styles.missingRow} onPress={openVoiceInstall}>
+              <Ionicons name="download-outline" size={16} color={MISSING_COLOR} />
+              <Text style={styles.missingText}>
+                Voix {speechLanguageLabel(code).toLowerCase()} pas installée sur ce téléphone.{' '}
+                <Text style={styles.missingLink}>L'installer</Text>
+              </Text>
+            </Pressable>
+          ))}
         </>
       )}
     </View>
@@ -149,5 +161,21 @@ const styles = StyleSheet.create({
   },
   chipTextActive: {
     color: '#fff',
+  },
+  missingRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 6,
+    marginTop: 12,
+  },
+  missingText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 18,
+    color: MISSING_COLOR,
+  },
+  missingLink: {
+    fontWeight: '700',
+    textDecorationLine: 'underline',
   },
 });

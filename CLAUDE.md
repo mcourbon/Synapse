@@ -240,8 +240,11 @@ Per-collection option, off by default (`decks.speech_front_lang` / `speech_back_
 codes, migration `20261212120000_deck_speech_languages.sql`), set in the new-collection modal and
 the collections screen's edit modal (`components/SpeechLanguageField.tsx`). The language isn't
 guessed (short words are ambiguous, and front/back are often different languages). When set, a
-speaker under the question and the answer (and the revealed lines of a fiche) reads the text with
-the phone's own TTS voice via expo-speech, in review and practice. `speechLangFor` swaps the
+speaker pinned in the top-right corner of the card (question, or a fiche's revealed lines) and of
+the answer part (absolute, so long texts don't move it) reads the text with the phone's own TTS
+voice via expo-speech, in review and practice. On Android, `lib/speechVoices.ts` checks the
+installed voices; the language picker warns when a chosen language has none and opens the TTS
+engine's "install voice data" screen (`Linking.sendIntent`). `speechLangFor` swaps the
 languages for a reversed card. The decks writes only send these columns when read-aloud is or was
 on, so a DB without the migration keeps working. expo-speech is native: it shipped with app
 version / runtime 1.3.0.

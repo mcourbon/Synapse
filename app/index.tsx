@@ -43,7 +43,7 @@ import { MASTERY_COLORS, MASTERY_LABELS } from '../utils/cardMastery';
 import { hapticSuccess, hapticTick } from '../utils/haptics';
 import { assignDirections, questionText, answerText } from '../utils/direction';
 import RichText from '../components/RichText';
-import SpeakButton from '../components/SpeakButton';
+import SpeakButton, { speakAnswerStyle } from '../components/SpeakButton';
 import { speechLangFor } from '../utils/speech';
 import { stripRichText } from '../utils/richText';
 import CardImage from '../components/CardImage';
@@ -1479,6 +1479,13 @@ export default function Home() {
                   ]}
                 >
                   <View style={styles.cardContent}>
+                    {/* Lecture à voix haute : coin haut droit de la carte pour la question */}
+                    {mode === 'review' && currentCard && (
+                      <SpeakButton
+                        text={currentIsFiche ? currentFicheSteps.slice(0, revealedSteps).join('. ') : questionText(currentCard)}
+                        lang={speechLangFor(currentCard.decks, 'question', !!currentCard.reversed)}
+                      />
+                    )}
                     {currentIsFiche ? (
                       <>
                         {/* Fiche : lignes dévoilées une à une, défile vers la dernière
@@ -1498,12 +1505,6 @@ export default function Home() {
                               <RichText text={line} />
                             </Animated.Text>
                           ))}
-                          {mode === 'review' && (
-                            <SpeakButton
-                              text={currentFicheSteps.slice(0, revealedSteps).join('. ')}
-                              lang={speechLangFor(currentCard?.decks, 'question')}
-                            />
-                          )}
                         </ScrollView>
                         <Text style={styles.ficheHint}>
                           {answerReady
@@ -1532,12 +1533,6 @@ export default function Home() {
                           <Animated.Text selectable={false} style={[styles.cardText, { color: textTint }]}>
                             <RichText text={mode === 'home' ? getCardTextMessage() : currentCard && questionText(currentCard)} />
                           </Animated.Text>
-                          {mode === 'review' && currentCard && (
-                            <SpeakButton
-                              text={questionText(currentCard)}
-                              lang={speechLangFor(currentCard.decks, 'question', !!currentCard.reversed)}
-                            />
-                          )}
                           {mode === 'home' && !!getCardSubtitle() && (
                             <Text style={styles.homeSubtitle}>{getCardSubtitle()}</Text>
                           )}
@@ -1547,6 +1542,13 @@ export default function Home() {
 
                         {mode === 'review' && showAnswer && (
                           <Animated.View style={{ opacity: fadeAnimation }}>
+                            {/* Coin haut droit de la partie réponse, juste sous le séparateur */}
+                            {currentCard && (
+                              <SpeakButton
+                                text={answerText(currentCard)}
+                                lang={speechLangFor(currentCard.decks, 'answer', !!currentCard.reversed)} style={speakAnswerStyle}
+                              />
+                            )}
                             <ScrollView
                               style={styles.textScrollSplit}
                               contentContainerStyle={styles.textScrollContent}
@@ -1558,12 +1560,6 @@ export default function Home() {
                               <Animated.Text selectable={false} style={[styles.cardText, { color: textTint }]}>
                                 <RichText text={currentCard && answerText(currentCard)} />
                               </Animated.Text>
-                              {currentCard && (
-                                <SpeakButton
-                                  text={answerText(currentCard)}
-                                  lang={speechLangFor(currentCard.decks, 'answer', !!currentCard.reversed)}
-                                />
-                              )}
                             </ScrollView>
                           </Animated.View>
                         )}

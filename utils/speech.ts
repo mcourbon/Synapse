@@ -58,7 +58,22 @@ export function speechLangFor(
   return showsFront ? front : back;
 }
 
-/** Texte lu : sans les marques de gras/italique, espaces et retours à la ligne aplatis. */
+/** Libellé français d'un code de langue ("ar-SA" -> "Arabe"). */
+export function speechLanguageLabel(code: string): string {
+  return SPEECH_LANGUAGES.find(l => l.code === code)?.label ?? code;
+}
+
+/**
+ * Une voix du téléphone couvre-t-elle cette langue ? On compare la langue principale
+ * ("ar" pour "ar-SA" comme pour "ar_EG"), la région n'empêchant pas la lecture.
+ */
+export function hasVoiceFor(voices: { language: string }[], code: string): boolean {
+  const primary = (lang: string) => lang.toLowerCase().split(/[-_]/)[0];
+  const wanted = primary(code);
+  return voices.some(v => primary(v.language || '') === wanted);
+}
+
+/** Texte lu :sans les marques de gras/italique, espaces et retours à la ligne aplatis. */
 export function speakableText(text: string | null | undefined): string {
   return stripRichText(text || '').replace(/\s+/g, ' ').trim();
 }

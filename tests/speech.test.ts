@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { speechLangFor, isSpeechEnabled, cleanSpeechLang, speakableText } from '../utils/speech.ts';
+import { speechLangFor, isSpeechEnabled, cleanSpeechLang, speakableText, hasVoiceFor } from '../utils/speech.ts';
 
 const vocab = { speech_front_lang: 'en-US', speech_back_lang: 'fr-FR' };
 
@@ -30,4 +30,11 @@ test('lecture : langue inconnue écartée, texte sans mise en forme', () => {
   assert.equal(cleanSpeechLang('xx-YY'), null);
   assert.equal(cleanSpeechLang('de-DE'), 'de-DE');
   assert.equal(speakableText('The **cat**\n is  *black*'), 'The cat is black');
+});
+
+test('voix : la langue principale suffit, quelle que soit la région', () => {
+  const voices = [{ language: 'fr-FR' }, { language: 'ar_EG' }];
+  assert.equal(hasVoiceFor(voices, 'ar-SA'), true);
+  assert.equal(hasVoiceFor(voices, 'fr-FR'), true);
+  assert.equal(hasVoiceFor(voices, 'ja-JP'), false);
 });
