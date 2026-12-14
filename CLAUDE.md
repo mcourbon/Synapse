@@ -157,6 +157,25 @@ days (repo secrets `SUPABASE_URL` / `SUPABASE_ANON_KEY`). Requests time out afte
 "Serveur injoignable" + retry (`connectionError` / `retryConnection` in AuthContext)
 instead of the login screen.
 
+### Projet Supabase partagé : Synapse + Leptine (+ futures apps)
+
+- Un seul projet Supabase pour toutes les apps de la famille, **un compte commun** (`auth.users`).
+  Chaque app a son schéma : Synapse = `public` (`decks`, `cards`, `user_stats`, bucket `avatars`),
+  Leptine (app calories, dépôt `../Leptine`) = `leptine`, future app muscu = `atp`.
+  Ne jamais toucher aux tables d'une autre app depuis une app.
+- Emails d'auth partagés (Auth > Emails) : « Confirm sign up » en français, version Leptine si
+  `user_metadata.leptine` est posé à l'inscription, sinon version Synapse ; « Reset password » =
+  code à 6 chiffres (`{{ .Token }}`) à saisir dans l'app (Leptine le gère ; pas encore Synapse).
+- **Sauvegardes** : le plan gratuit n'en a aucune. Dépôt privé `mcourbon/sauvegardes-supabase` :
+  GitHub Actions exporte chaque nuit rôles, structure, données et comptes (`auth`), gardés 30 jours
+  (Actions > Artifacts). Secret `SUPABASE_DB_URL` = chaîne « Session pooler » avec le mot de passe
+  de la base (Database > Settings > Reset password si oublié ; ne coupe pas les apps).
+- **Prudence maximale sur la base** : jamais de `drop`, `delete`, `truncate`, `alter ... type`,
+  renommage ou suppression (colonne, policy, utilisateur, bucket) ni de réglage qui peut couper une
+  app sans avoir montré le script et reçu un OK explicite. Par défaut : changements additifs
+  (`create`, `add column if not exists`) et requêtes de vérification en lecture seule avant/après.
+  Avant un changement risqué : vérifier que la sauvegarde de la nuit est passée.
+
 ### Spaced Repetition (`utils/fsrs.ts`)
 
 FSRS (Free Spaced Repetition Scheduler), FSRS-4.5 default weights. Requested retention is 95 % (not the FSRS default 90 %, which felt too spaced: 2, 7, 21, 58 days for a card always known; now 1, 2, 4, 8, 15, 27…). Responses `hard` / `medium` / `easy` map to FSRS grades Again(1)/Good(3)/Easy(4); the app now only sends `hard` and `medium` (see "Answering" above). Models memory via `stability` (days until recall probability decays to 90%) and `difficulty` (1–10). `hard` doesn't apply the computed long-term interval — it sets `next_review` ~5 minutes later, same as the old system. It only counts a lapse when the card was already known (`interval` ≥ 1 day), as in FSRS/Anki: failing a card while learning it, or again in the same session, adds none. Includes ±5% fuzz factor to prevent review clustering.
