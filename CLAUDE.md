@@ -157,6 +157,15 @@ days (repo secrets `SUPABASE_URL` / `SUPABASE_ANON_KEY`). Requests time out afte
 "Serveur injoignable" + retry (`connectionError` / `retryConnection` in AuthContext)
 instead of the login screen.
 
+### Cohérence entre les apps de la famille (Synapse, Leptine, future app muscu)
+
+- Icônes : Phosphor, version **bold**, partout et toujours (`fill` pour un état actif seulement).
+  Pas d'autre jeu, pas d'emoji comme icône. Synapse utilise encore Ionicons / MaterialCommunityIcons :
+  à migrer vers Phosphor bold (phosphor-react-native, import icône par icône).
+- Formes communes : cartes arrondies (16), bouton + carré arrondi en bas à droite, cases rondes ;
+  chaque app garde sa couleur (Synapse bleu, Leptine vert).
+- Textes d'information impersonnels ; rien ne doit bouger ou se redimensionner à la sélection.
+
 ### Projet Supabase partagé : Synapse + Leptine (+ futures apps)
 
 - Un seul projet Supabase pour toutes les apps de la famille, **un compte commun** (`auth.users`).
