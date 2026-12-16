@@ -6,6 +6,7 @@ import { useCallback, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import BackButton from '../components/BackButton';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -56,23 +57,12 @@ export default function Achievements() {
     },
     headerRow: {
       flexDirection: 'row',
-      alignItems: 'center',
+      // flex-start : titre + sous-titre sont plus hauts que le bouton retour ; centrés,
+      // ils le faisaient descendre de quelques px par rapport aux autres écrans.
+      alignItems: 'flex-start',
       paddingHorizontal: 20,
       paddingTop: 20,
       paddingBottom: 10,
-    },
-    backButton: {
-      width: 48,
-      height: 48,
-      borderRadius: 12,
-      backgroundColor: theme.surface,
-      justifyContent: 'center',
-      alignItems: 'center',
-      shadowColor: theme.shadow,
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.1,
-      shadowRadius: 4,
-      elevation: 3,
     },
     titleContainer: {
       flex: 1,
@@ -198,9 +188,7 @@ export default function Achievements() {
     <SafeAreaView style={styles.container}>
       <View style={styles.mainContent}>
         <View style={styles.headerRow}>
-          <Pressable style={styles.backButton} onPress={() => router.back()}>
-            <Ionicons name="chevron-back" size={24} color={theme.primary} />
-          </Pressable>
+          <BackButton onPress={() => router.back()} />
           <View style={styles.titleContainer}>
             <Text style={styles.title}>Accomplissements</Text>
             <Text style={styles.subtitle}>

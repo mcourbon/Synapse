@@ -239,7 +239,8 @@ separate update, so a DB without the migration still works (engagement just stay
   automatically on the next study day if enough freezes remain (`updateStreakOnStudy`).
 - **In-session feedback**: `components/ReviewPop.tsx` for card level-ups ("↑ Maîtrisée") and combo
   milestones (`COMBO_MILESTONES` in `StreakFlame`, flame color changes); `components/CelebrationBanner.tsx`
-  for goal reached, freezes, and badges unlocked. The end modal shows the cards that progressed, the best combo, and the goal.
+  for goal reached, freezes, and badges unlocked (leaves after 2.8 s, or at once on tap or an upward
+  swipe; holding it pauses the timer). The end modal shows the cards that progressed, the best combo, and the goal.
 - **Badges**: `ACHIEVEMENTS` with pure `check(ctx)`; time-based secret ones require `isReview`
   so merely opening the app at night unlocks nothing.
 - **Reminders** (`lib/streakReminder.ts`): dated 20h notifications ("série en danger"),
@@ -335,4 +336,10 @@ Platform-aware: uses base64+FileSystem on mobile, data-URI parsing on web. Delet
 - **Dynamic styles** (theme-dependent) are created with `StyleSheet.create()` inside the component and named `dynamicStyles`.
 - **Static styles** (fixed colors, layout) are declared at module level in a single `styles` object.
 - **Critical iOS rule:** Never put styles with hardcoded colors inside `dynamicStyles`/`StyleSheet.create()` called inside a component — iOS caches StyleSheet IDs and can render stale colors. Hardcoded-color styles must be in the module-level `styles` object.
+- **Bouton retour : toujours `components/BackButton.tsx`**, jamais refait à la main dans un écran.
+  Il doit tomber pile au même endroit que le bouton Collections de l'accueil : 20 px du bord gauche,
+  20 px sous la zone sûre (header `paddingHorizontal: 20` + 20 en haut, ex. `marginTop: 5` +
+  `paddingVertical: 15`). Si le titre à côté est plus haut que 48 px (titre + sous-titre), la ligne
+  du header passe en `alignItems: 'flex-start'`, sinon le centrage fait descendre le bouton (erreur
+  déjà faite sur Accomplissements). Tout nouvel écran se compare aux autres avant d'être livré.
 - Theme colors are accessed via `theme.*` from `useTheme()`. Stat accent colors (`#3B82F6` blue, `#F59E0B` yellow, `#10B981` green, `#EF4444` red) are always hardcoded and static.

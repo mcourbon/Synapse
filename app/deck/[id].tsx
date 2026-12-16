@@ -8,6 +8,7 @@ import { Card, Deck } from '../../types/database';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import AddCardModal from '../../components/AddCardModal';
+import BackButton from '../../components/BackButton';
 import EditCardModal from '../../components/EditCardModal';
 import ConfirmModal from '../../components/ConfirmModal';
 import Toast from '../../components/Toast';
@@ -176,19 +177,6 @@ export default function DeckDetail() {
     fontSize: 18,
     color: theme.error,
     marginTop: 50,
-  },
-  backButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 12,
-    backgroundColor: theme.surface,
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: theme.shadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
   },
   optionsButton: {
     width: 48,
@@ -1363,9 +1351,7 @@ titleUnderline: {
         {/* Header */}
         <View style={styles.headerSection}>
           <View style={styles.headerRow}>
-            <Pressable style={styles.backButton} onPress={() => router.back()}>
-              <Ionicons name="chevron-back" size={24} color={theme.primary} />
-            </Pressable>
+            <BackButton onPress={() => router.back()} />
             <View style={styles.titleContainer}>
               <Text style={styles.mainTitle}>{deck.name}</Text>
               <View style={styles.titleUnderline} />
@@ -1531,9 +1517,7 @@ titleUnderline: {
             enfants à hauteur fixe). */}
         <View style={styles.headerSection}>
           <View style={[styles.headerRow, { alignItems: 'flex-start' }]}>
-            <Pressable style={styles.backButton} onPress={exitTraining}>
-              <Ionicons name="chevron-back" size={24} color={theme.primary} />
-            </Pressable>
+            <BackButton onPress={exitTraining} />
             <View style={styles.headerCenter}>
               <Text style={styles.deckName}>{deck.name}</Text>
               {trainingCards.length > 1 && (

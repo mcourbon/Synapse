@@ -7,6 +7,7 @@ import { supabase } from '../lib/supabase';
 import { logError } from '../lib/logger';
 import { Deck } from '../types/database';
 import AddDeckModal from '../components/AddDeckModal';
+import BackButton from '../components/BackButton';
 import SpeechLanguageField, { SpeechLangs } from '../components/SpeechLanguageField';
 import { cleanSpeechLang, isSpeechEnabled } from '../utils/speech';
 import ConfirmModal from '../components/ConfirmModal';
@@ -124,19 +125,6 @@ export default function Decks() {
       justifyContent: 'space-between',
       alignItems: 'center',
     },
-    backButton: {
-      width: 48,
-      height: 48,
-      borderRadius: 12,
-      backgroundColor: theme.surface,
-      justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: theme.shadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
     titleContainer: {
       alignItems: 'center',
       flex: 1,
@@ -697,9 +685,7 @@ const handleDeleteDeck = async () => {
           {/* Header avec bouton retour intégré */}
           <View style={styles.headerSection}>
             <View style={styles.headerRow}>
-              <Pressable style={styles.backButton} onPress={() => router.back()}>
-                <Ionicons name="chevron-back" size={24} color={theme.primary} />
-              </Pressable>
+              <BackButton onPress={() => router.back()} />
               <View style={styles.titleContainer}>
                 <Text style={styles.mainTitle}>Mes Collections</Text>
                 <View style={styles.titleUnderline} />

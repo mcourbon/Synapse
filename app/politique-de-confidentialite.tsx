@@ -1,7 +1,7 @@
 // app/politique-de-confidentialite.tsx
-import { View, Text, StyleSheet, ScrollView, Pressable, Linking } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import BackButton from '../components/BackButton';
 import { useRouter } from 'expo-router';
 import { useTheme } from '../contexts/ThemeContext';
 
@@ -26,24 +26,12 @@ export default function PolitiqueConfidentialite() {
     headerSection: {
       paddingHorizontal: 20,
       paddingVertical: 15,
+      marginTop: 5, // 20 au total sous la zone sûre, comme le bouton Collections de l'accueil
     },
     headerRow: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 12,
-    },
-    backButton: {
-      width: 44,
-      height: 44,
-      borderRadius: 12,
-      backgroundColor: theme.surface,
-      justifyContent: 'center',
-      alignItems: 'center',
-      shadowColor: theme.shadow,
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.1,
-      shadowRadius: 4,
-      elevation: 3,
     },
     title: {
       fontSize: 22,
@@ -97,12 +85,7 @@ export default function PolitiqueConfidentialite() {
       <View style={styles.mainContent}>
         <View style={styles.headerSection}>
           <View style={styles.headerRow}>
-            <Pressable
-              style={styles.backButton}
-              onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-            >
-              <Ionicons name="chevron-back" size={22} color={theme.primary} />
-            </Pressable>
+            <BackButton onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
             <Text style={styles.title}>Politique de confidentialité</Text>
           </View>
         </View>

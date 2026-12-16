@@ -13,6 +13,7 @@ import { StatsTracker } from '../lib/statsTracker';
 import { AvatarUpload } from '../lib/avatarUpload';
 import { Image } from 'react-native';
 import InfoModal from '../components/InfoModal';
+import BackButton from '../components/BackButton';
 import StatTile from '../components/StatTile';
 import ConfirmModal from '../components/ConfirmModal';
 import ImportCsvModal from '../components/ImportCsvModal';
@@ -259,19 +260,6 @@ const updateUsername = async () => {
       justifyContent: 'center',
       alignItems: 'center',
     },
-    backButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 12,
-    backgroundColor: theme.surface,
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: theme.shadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
     mainTitle: {
       fontSize: 28,
       fontWeight: '700',
@@ -598,9 +586,7 @@ avatarPlaceholder: {
           {/* Header avec bouton retour intégré */}
           <View style={styles.headerSection}>
             <View style={styles.headerRow}>
-              <Pressable style={dynamicStyles.backButton} onPress={() => router.back()}>
-                <Ionicons name="chevron-back" size={24} color={theme.primary} />
-              </Pressable>
+              <BackButton onPress={() => router.back()} />
               <View style={styles.titleContainer}>
                 <Text style={dynamicStyles.mainTitle}>Mon Profil</Text>
                 <View style={dynamicStyles.titleUnderline} />
