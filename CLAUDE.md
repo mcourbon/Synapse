@@ -255,8 +255,8 @@ separate update, so a DB without the migration still works (engagement just stay
   6 h and only 9h–22h. Disabling reminders no longer unregisters it.
 - **Card window** (`components/CardDetailModal.tsx`, a tap on a card in a collection): recto and
   verso are edited in place (tap the box, B / I and OK in its label row; leaving the field, tapping
-  the other box or closing saves it, an empty side is refused), trash top left switches the header
-  to an inline delete confirmation, "Image, catégories, type de carte" closes it and opens
+  the other box or closing saves it, an empty side is refused), trash top left opens the usual
+  `ConfirmModal` (rendered inside the card window's Modal so it stacks on top), "Image, catégories, type de carte" closes it and opens
   `EditCardModal`, stats below. It replaced the deck screen's edit mode (magic-wand button).
 - **Collections list**: a segmented mastery bar (one green, three shades) and "X % maîtrisé" per deck (`masteryBreakdown`).
 - **Profile history** (`components/ActivityHistoryChart.tsx`, `weeklyActivity`): answers per week

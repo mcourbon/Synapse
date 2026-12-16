@@ -2,7 +2,7 @@
 // Fenêtre d'une carte, ouverte d'un tap dans la liste d'une collection (app/deck/[id].tsx).
 // - Recto et verso se modifient sur place : un tap sur la case la passe en saisie, la
 //   sortie du champ (tap ailleurs, OK, fermeture) enregistre. Une seule case à la fois.
-// - Corbeille en haut à gauche : l'en-tête bascule en confirmation (pas de second modal).
+// - Corbeille en haut à gauche : même confirmation que partout ailleurs (ConfirmModal).
 // - Image, catégories et type de carte restent dans EditCardModal (« Image, catégories… »).
 // - Dessous : maîtrise, win streak, lapses, facilité, intervalle, prochaine révision.
 // Remplace l'ancien CardStatsModal + le mode édition (baguette) de l'écran collection.
@@ -24,6 +24,7 @@ import { useFormatting } from './FormatButtons';
 import FormatButtons from './FormatButtons';
 import RichText from './RichText';
 import CardImage from './CardImage';
+import ConfirmModal from './ConfirmModal';
 
 type Side = 'front' | 'back';
 type SaveState = { side: Side; kind: 'saving' | 'saved' | 'error'; message?: string } | null;
@@ -52,7 +53,6 @@ const staticStyles = StyleSheet.create({
   statValGray: { color: '#8E8E93', fontSize: 24, fontWeight: '700' },
   savedText: { color: '#10B981', fontSize: 12, fontWeight: '600' },
   errorText: { color: '#EF4444', fontSize: 12, fontWeight: '600' },
-  deletePillText: { color: '#fff', fontSize: 14, fontWeight: '700' },
   okText: { color: '#fff', fontSize: 13, fontWeight: '700' },
   statsOverlay: {
     flex: 1,
@@ -74,7 +74,6 @@ export default function CardDetailModal({ visible, card, onClose, onCardUpdated,
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   const fadeAnim = useRef(new Animated.Value(0)).current;
-  const headerSwap = useRef(new Animated.Value(0)).current; // 0 = titre, 1 = confirmation
   const pressStartedOnOverlay = useRef(false);
   const scrollRef = useRef<ScrollView>(null);
 
@@ -107,7 +106,6 @@ export default function CardDetailModal({ visible, card, onClose, onCardUpdated,
     setSaveState(null);
     setConfirmDelete(false);
     setDeleting(false);
-    headerSwap.setValue(0);
     fadeAnim.setValue(0);
     Animated.timing(fadeAnim, { toValue: 1, duration: 150, useNativeDriver: true }).start();
   }, [visible, card?.id]);
@@ -177,8 +175,6 @@ export default function CardDetailModal({ visible, card, onClose, onCardUpdated,
     if (!current || deleting) return;
     if (editingRef.current === side) return;
     if (editingRef.current) commit();
-    setConfirmDelete(false);
-    swapHeader(false);
     setDraft(current[side]);
     draftRef.current = current[side];
     setInputHeight(textHeights.current[side]);
@@ -198,32 +194,24 @@ export default function CardDetailModal({ visible, card, onClose, onCardUpdated,
     fadeOutThen(onClose);
   };
 
-  const swapHeader = (toConfirm: boolean) => {
-    Animated.timing(headerSwap, { toValue: toConfirm ? 1 : 0, duration: 160, useNativeDriver: true }).start();
-  };
-
   const askDelete = () => {
     commit();
     Keyboard.dismiss();
     setConfirmDelete(true);
-    swapHeader(true);
   };
 
   const cancelDelete = () => {
     if (deleting) return;
     setConfirmDelete(false);
-    swapHeader(false);
   };
 
   const confirmDeletion = async () => {
     if (!current || deleting) return;
     setDeleting(true);
     const ok = await onDelete(current);
+    setDeleting(false);
+    setConfirmDelete(false);
     if (ok) fadeOutThen(onClose);
-    else {
-      setDeleting(false);
-      cancelDelete();
-    }
   };
 
   const openEditMore = () => {
@@ -252,9 +240,6 @@ export default function CardDetailModal({ visible, card, onClose, onCardUpdated,
       height: 80,
       borderBottomWidth: 1,
       borderBottomColor: theme.border + '40',
-    },
-    headerLayer: {
-      ...StyleSheet.absoluteFillObject,
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
@@ -267,13 +252,6 @@ export default function CardDetailModal({ visible, card, onClose, onCardUpdated,
       color: theme.text,
       textAlign: 'center',
       letterSpacing: -0.3,
-    },
-    confirmTitle: {
-      flex: 1,
-      fontSize: 16,
-      fontWeight: '700',
-      color: theme.error,
-      textAlign: 'center',
     },
     roundButton: {
       width: 36,
@@ -294,21 +272,6 @@ export default function CardDetailModal({ visible, card, onClose, onCardUpdated,
       alignItems: 'center',
       borderWidth: 1,
       borderColor: theme.error + '35',
-    },
-    cancelText: {
-      fontSize: 15,
-      fontWeight: '600',
-      color: theme.textSecondary,
-      minWidth: 64,
-    },
-    deletePill: {
-      backgroundColor: theme.error,
-      paddingHorizontal: 14,
-      height: 36,
-      borderRadius: 18,
-      justifyContent: 'center',
-      alignItems: 'center',
-      minWidth: 64,
     },
     statsBody: {
       padding: 20,
@@ -529,9 +492,6 @@ export default function CardDetailModal({ visible, card, onClose, onCardUpdated,
     );
   };
 
-  const confirmOpacity = headerSwap;
-  const titleOpacity = headerSwap.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
-
   return (
     <Modal visible={visible} animationType="none" transparent={true} onRequestClose={handleClose} statusBarTranslucent navigationBarTranslucent>
       <Animated.View style={{ flex: 1, opacity: fadeAnim }}>
@@ -576,26 +536,14 @@ export default function CardDetailModal({ visible, card, onClose, onCardUpdated,
 
               return (
                 <>
-                  {/* En-tête : titre, ou confirmation de suppression (fondu croisé) */}
                   <View style={styles.header}>
-                    <Animated.View style={[styles.headerLayer, { opacity: titleOpacity }]} pointerEvents={confirmDelete ? 'none' : 'auto'}>
-                      <Pressable style={styles.trashButton} onPress={askDelete} hitSlop={6} accessibilityLabel="Supprimer la carte">
-                        <Ionicons name="trash-outline" size={18} color={theme.error} />
-                      </Pressable>
-                      <Text style={styles.statsSheetTitle}>{fiche ? 'Fiche' : 'Carte'}</Text>
-                      <Pressable style={styles.roundButton} onPress={handleClose} hitSlop={6} accessibilityLabel="Fermer">
-                        <Ionicons name="close" size={20} color={theme.textSecondary} />
-                      </Pressable>
-                    </Animated.View>
-                    <Animated.View style={[styles.headerLayer, { opacity: confirmOpacity }]} pointerEvents={confirmDelete ? 'auto' : 'none'}>
-                      <Pressable onPress={cancelDelete} hitSlop={8}>
-                        <Text style={styles.cancelText}>Annuler</Text>
-                      </Pressable>
-                      <Text style={styles.confirmTitle}>Supprimer ?</Text>
-                      <Pressable style={styles.deletePill} onPress={confirmDeletion} hitSlop={6} accessibilityLabel="Confirmer la suppression">
-                        <Text style={staticStyles.deletePillText}>{deleting ? '…' : 'Supprimer'}</Text>
-                      </Pressable>
-                    </Animated.View>
+                    <Pressable style={styles.trashButton} onPress={askDelete} hitSlop={6} accessibilityLabel="Supprimer la carte">
+                      <Ionicons name="trash-outline" size={18} color={theme.error} />
+                    </Pressable>
+                    <Text style={styles.statsSheetTitle}>{fiche ? 'Fiche' : 'Carte'}</Text>
+                    <Pressable style={styles.roundButton} onPress={handleClose} hitSlop={6} accessibilityLabel="Fermer">
+                      <Ionicons name="close" size={20} color={theme.textSecondary} />
+                    </Pressable>
                   </View>
 
                   <ScrollView
@@ -664,6 +612,19 @@ export default function CardDetailModal({ visible, card, onClose, onCardUpdated,
             })()}
           </Pressable>
         </Pressable>
+
+        {/* Dans le Modal de la fiche, pour s'afficher par-dessus (iOS n'empile pas deux Modals frères) */}
+        <ConfirmModal
+          visible={confirmDelete}
+          title={fiche ? 'Supprimer la fiche' : 'Supprimer la carte'}
+          message={`Êtes-vous sûr de vouloir supprimer cette ${fiche ? 'fiche' : 'carte'} ? Cette action ne peut pas être annulée.`}
+          onConfirm={confirmDeletion}
+          onCancel={cancelDelete}
+          confirmText="Supprimer"
+          cancelText="Annuler"
+          confirmColor="#FF3B30"
+          isLoading={deleting}
+        />
       </Animated.View>
     </Modal>
   );
