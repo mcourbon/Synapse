@@ -12,7 +12,7 @@ import BackButton from '../../components/BackButton';
 import EditCardModal from '../../components/EditCardModal';
 import ConfirmModal from '../../components/ConfirmModal';
 import Toast from '../../components/Toast';
-import CardStatsModal from '../../components/CardStatsModal';
+import CardDetailModal from '../../components/CardDetailModal';
 import { getCardMastery, difficultyToEasePercent } from '../../utils/fsrs';
 import { MASTERY_COLORS, MASTERY_LABELS, formatNextReview } from '../../utils/cardMastery';
 import { isFiche, ficheSteps, cardTitle } from '../../utils/fiche';
@@ -76,13 +76,9 @@ export default function DeckDetail() {
   const [showSortMenu, setShowSortMenu] = useState(false);
   const [loading, setLoading] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
-  const [showDeleteCardConfirm, setShowDeleteCardConfirm] = useState(false);
   // Carte ouverte dans le modal "Modifier la carte" (null = fermé)
   const [cardToEdit, setCardToEdit] = useState<Card | null>(null);
   const [showErrorModal, setShowErrorModal] = useState(false);
-  const [editMode, setEditMode] = useState(false);
-  const [selectedCard, setSelectedCard] = useState<Card | null>(null);
-  const [deletingCard, setDeletingCard] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [toast, setToast] = useState({ visible: false, message: '', type: 'success' as 'success' | 'error' });
   const [showCardStatsModal, setShowCardStatsModal] = useState(false);
@@ -178,18 +174,10 @@ export default function DeckDetail() {
     color: theme.error,
     marginTop: 50,
   },
-  optionsButton: {
+  // Équilibre le bouton retour, pour que le titre reste centré
+  headerSpacer: {
     width: 48,
     height: 48,
-    borderRadius: 12,
-    backgroundColor: theme.surface,
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: theme.shadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
   },
   headerSection: {
   paddingHorizontal: 20,
@@ -418,26 +406,6 @@ titleUnderline: {
     borderRadius: 10,
     fontWeight: '500',
   },
-  cardActions: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  editButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: `${theme.primary}20`,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  deleteButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: `${theme.error}20`,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
   emptyState: {
     flex: 1,
     justifyContent: 'center',
@@ -457,10 +425,6 @@ titleUnderline: {
     marginTop: 10,
     textAlign: 'center',
     lineHeight: 22,
-  },
-  // Nouveaux styles pour les catégories populaires
-  optionsButtonEditMode: {
-    backgroundColor: theme.primary,
   },
   // Badges sur les cartes
   cardBadgeRow: {
@@ -1184,45 +1148,21 @@ titleUnderline: {
     }).start();
   };
 
-  const handleDeleteCard = async () => {
-    if (!selectedCard) {
-      showError('Aucune carte sélectionnée');
-      return;
-    }
-
-    setDeletingCard(true);
-
+  /** Suppression depuis la fenêtre de la carte (qui demande elle-même la confirmation). */
+  const deleteCard = async (card: Card): Promise<boolean> => {
     try {
-      const { error } = await supabase
-        .from('cards')
-        .delete()
-        .eq('id', selectedCard.id);
-
-      if (!error) removeCardImage(selectedCard.image_url);
-      if (error) {
-        throw error;
-      }
-
-      setSelectedCard(null);
-      setShowDeleteCardConfirm(false);
-
-      showToast('Carte supprimée avec succès !', 'success');
+      const { error } = await supabase.from('cards').delete().eq('id', card.id);
+      if (error) throw error;
+      removeCardImage(card.image_url);
+      setCards(prev => prev.filter(c => c.id !== card.id));
+      setShowCardStatsModal(false);
+      showToast('Carte supprimée', 'success');
       fetchDeckAndCards();
+      return true;
     } catch (error: any) {
       showError(error.message || 'Impossible de supprimer la carte');
-    } finally {
-      setDeletingCard(false);
+      return false;
     }
-  };
-
-
-  const openEditCardModal = (card: Card) => {
-    setCardToEdit(card);
-  };
-
-  const openDeleteCardConfirm = (card: Card) => {
-    setSelectedCard(card);
-    setShowDeleteCardConfirm(true);
   };
 
   const categories = cardCategories(cards);
@@ -1247,7 +1187,6 @@ titleUnderline: {
       <Pressable
         style={styles.cardItem}
         onPress={() => {
-          if (editMode) return;
           setSelectedCardForStats(item);
           setShowCardStatsModal(true);
         }}
@@ -1292,22 +1231,6 @@ titleUnderline: {
           </View>
         </View>
 
-        {editMode && (
-          <View style={styles.cardActions}>
-            <Pressable
-              style={styles.editButton}
-              onPress={() => openEditCardModal(item)}
-            >
-              <Ionicons name="pencil" size={18} color="#007AFF" />
-            </Pressable>
-            <Pressable
-              style={styles.deleteButton}
-              onPress={() => openDeleteCardConfirm(item)}
-            >
-              <Ionicons name="trash" size={18} color="#FF3B30" />
-            </Pressable>
-          </View>
-        )}
       </Pressable>
     );
   };
@@ -1356,17 +1279,7 @@ titleUnderline: {
               <Text style={styles.mainTitle}>{deck.name}</Text>
               <View style={styles.titleUnderline} />
             </View>
-            <Pressable
-              style={[styles.optionsButton, editMode && styles.optionsButtonEditMode]}
-              onPress={() => setEditMode(!editMode)}
-            >
-              <Ionicons
-                name={editMode ? "checkmark" : "color-wand-outline"}
-                size={24}
-                color={editMode ? "#fff" : theme.primary}
-                style={editMode ? {} : { transform: [{ scaleX: -1 }] }}
-              />
-            </Pressable>
+            <View style={styles.headerSpacer} />
           </View>
         </View>
 
@@ -1397,7 +1310,7 @@ titleUnderline: {
       {/* Boutons d'action */}
       <View style={styles.actionButtons}>
         {visibleCards.length > 0 && (
-          <Pressable style={styles.reviewButton} onPress={() => { setEditMode(false); handleStartReview(); }}>
+          <Pressable style={styles.reviewButton} onPress={handleStartReview}>
             <Ionicons name="play" size={24} color="#fff" />
             <Text style={staticStyles.reviewButtonText}>
               {isFiltered ? `S'entraîner (${visibleCards.length})` : "S'entraîner"}
@@ -1495,7 +1408,7 @@ titleUnderline: {
             vert = collection sur l'écran Collections) */}
         <Pressable
           style={styles.fab}
-          onPress={() => { setEditMode(false); setShowAddModal(true); }}
+          onPress={() => setShowAddModal(true)}
           accessibilityLabel="Ajouter une carte"
         >
           <Ionicons name="add" size={28} color="#fff" />
@@ -1687,22 +1600,6 @@ titleUnderline: {
       />
 
 
-      {/* Modal de confirmation de suppression de carte */}
-      <ConfirmModal
-        visible={showDeleteCardConfirm}
-        title="Supprimer la carte"
-        message={`Êtes-vous sûr de vouloir supprimer cette carte ? Cette action ne peut pas être annulée.`}
-        onConfirm={handleDeleteCard}
-        onCancel={() => {
-          setShowDeleteCardConfirm(false);
-          setSelectedCard(null);
-        }}
-        confirmText="Supprimer"
-        cancelText="Annuler"
-        confirmColor="#FF3B30"
-        isLoading={deletingCard}
-      />
-
       {/* Modal d'erreur */}
       <ConfirmModal
         visible={showErrorModal}
@@ -1715,11 +1612,21 @@ titleUnderline: {
         confirmColor="#007AFF"
       />
 
-      {/* Modal stats d'une carte */}
-      <CardStatsModal
+      {/* Fenêtre d'une carte : recto/verso modifiables sur place, suppression, stats */}
+      <CardDetailModal
         visible={showCardStatsModal}
         card={selectedCardForStats}
         onClose={() => setShowCardStatsModal(false)}
+        onCardUpdated={updated => {
+          setCards(prev => prev.map(c => (c.id === updated.id ? { ...c, front: updated.front, back: updated.back } : c)));
+          fetchDeckAndCards(); // rafraîchit aussi le cache hors ligne
+        }}
+        onDelete={deleteCard}
+        onEditMore={card => {
+          setShowCardStatsModal(false);
+          // Laisse le premier modal se fermer avant d'ouvrir le second (iOS refuse les deux à la fois)
+          setTimeout(() => setCardToEdit(card), Platform.OS === 'ios' ? 350 : 0);
+        }}
       />
 
       {/* Modal d'ajout de carte */}
