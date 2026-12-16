@@ -258,9 +258,8 @@ separate update, so a DB without the migration still works (engagement just stay
   (Monday-based) over the last 12 weeks, from `daily_counts` (`Engagement.dailyCounts`).
 - **Add buttons**: floating `+` bottom right everywhere: blue = add a card (home, deck screen),
   green = add a collection (collections screen). The home quick add (`AddCardModal` without
-  `deckId`) preselects the collection of the last card added that way (AsyncStorage
-  `quickAddDeckId:<userId>`, falls back to the newest; a collection created from the modal wins)
-  and scrolls the deck chips to it.
+  `deckId`) orders its deck chips by last card added (`utils/deckOrder.ts`, a deck without cards
+  counts at its creation date, so a deck just created there comes first) and preselects the first.
 
 ### Duplicate warning (`utils/duplicates.ts`)
 
