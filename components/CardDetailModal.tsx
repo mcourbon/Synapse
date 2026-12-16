@@ -1,7 +1,9 @@
 // components/CardDetailModal.tsx
 // Fenêtre d'une carte, ouverte d'un tap dans la liste d'une collection (app/deck/[id].tsx).
-// - Recto et verso se modifient sur place : un tap sur la case la passe en saisie, la
-//   sortie du champ (tap ailleurs, OK, fermeture) enregistre. Une seule case à la fois.
+// - Recto et verso se modifient sur place. Le champ de saisie est toujours là, transparent,
+//   posé sur le texte mis en forme : un tap tombe dedans et place le curseur à l'endroit
+//   touché (au focus, le texte mis en forme s'efface et le champ devient visible). La sortie
+//   du champ (tap ailleurs, OK, fermeture) enregistre. Une seule case à la fois.
 // - Corbeille en haut à gauche : même confirmation que partout ailleurs (ConfirmModal).
 // - Image, catégories et type de carte restent dans EditCardModal (« Image, catégories… »).
 // - Dessous : maîtrise, win streak, lapses, facilité, intervalle, prochaine révision.
@@ -54,6 +56,7 @@ const staticStyles = StyleSheet.create({
   savedText: { color: '#10B981', fontSize: 12, fontWeight: '600' },
   errorText: { color: '#EF4444', fontSize: 12, fontWeight: '600' },
   okText: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  hiddenInput: { color: 'transparent' },
   statsOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.75)',
@@ -85,7 +88,7 @@ export default function CardDetailModal({ visible, card, onClose, onCardUpdated,
   const draftRef = useRef('');
   const currentRef = useRef<Card | null>(card);
   const [inputHeight, setInputHeight] = useState(22);
-  const [initialSelection, setInitialSelection] = useState<{ start: number; end: number } | undefined>();
+  const inputRefs = useRef<Record<Side, TextInput | null>>({ front: null, back: null });
   const textHeights = useRef<Record<Side, number>>({ front: 22, back: 22 });
   const fieldY = useRef<Record<Side, number>>({ front: 0, back: 0 });
   const [saveState, setSaveState] = useState<SaveState>(null);
@@ -171,17 +174,30 @@ export default function CardDetailModal({ visible, card, onClose, onCardUpdated,
     onCardUpdated(updated);
   };
 
+  /** Appelé au focus du champ (le curseur est déjà là où on a touché). */
   const startEditing = (side: Side) => {
     if (!current || deleting) return;
     if (editingRef.current === side) return;
     if (editingRef.current) commit();
+    formatting.ref.current = inputRefs.current[side];
     setDraft(current[side]);
     draftRef.current = current[side];
     setInputHeight(textHeights.current[side]);
-    setInitialSelection({ start: current[side].length, end: current[side].length });
     editingRef.current = side;
     setEditing(side);
     setSaveState(s => (s?.side === side && s.kind !== 'saving' ? null : s));
+  };
+
+  /** Tap dans la case mais hors du texte (libellé, marges) : curseur en fin de texte. */
+  const focusSide = (side: Side) => {
+    if (!current || editingRef.current === side) return;
+    const input: any = inputRefs.current[side];
+    const end = current[side].length;
+    input?.focus();
+    setTimeout(() => {
+      input?.setSelection?.(end, end); // natif
+      input?.setSelectionRange?.(end, end); // web
+    }, 30);
   };
 
   const fadeOutThen = (after: () => void) => {
@@ -333,6 +349,9 @@ export default function CardDetailModal({ visible, card, onClose, onCardUpdated,
       color: theme.text,
       lineHeight: 21,
     },
+    ficheTitle: {
+      fontWeight: '700',
+    },
     input: {
       padding: 0,
       margin: 0,
@@ -421,7 +440,7 @@ export default function CardDetailModal({ visible, card, onClose, onCardUpdated,
 
     return (
       <Pressable
-        onPress={() => startEditing(side)}
+        onPress={() => focusSide(side)}
         onLayout={e => { fieldY.current[side] = e.nativeEvent.layout.y; }}
         style={[styles.side, isEditing && styles.sideEditing]}
         accessibilityRole="button"
@@ -449,41 +468,48 @@ export default function CardDetailModal({ visible, card, onClose, onCardUpdated,
           )}
         </View>
 
-        {isEditing ? (
+        <View>
+          {!isEditing && (
+            <Text style={textStyle} onLayout={e => { textHeights.current[side] = e.nativeEvent.layout.height; }}>
+              {fiche && side === 'front' ? (
+                // Fiche : la 1re ligne est le titre (même taille que le reste, pour que le
+                // champ transparent posé dessus place le curseur au bon endroit)
+                <>
+                  <Text style={styles.ficheTitle}><RichText text={current.front.split('\n')[0]} /></Text>
+                  {current.front.includes('\n') && <RichText text={'\n' + current.front.split('\n').slice(1).join('\n')} />}
+                </>
+              ) : (
+                <RichText text={current[side]} />
+              )}
+            </Text>
+          )}
           <TextInput
-            ref={formatting.ref}
-            value={draft}
+            ref={el => { inputRefs.current[side] = el; }}
+            value={isEditing ? draft : current[side]}
             onChangeText={setDraft}
-            onSelectionChange={e => {
-              formatting.onSelectionChange(e);
-              if (initialSelection) setInitialSelection(undefined);
-            }}
-            // Curseur en fin de texte à l'ouverture (le web le mettait au début), puis libre
-            selection={initialSelection}
+            onFocus={() => startEditing(side)}
+            onSelectionChange={e => { if (editingRef.current === side) formatting.onSelectionChange(e); }}
             onBlur={() => { if (editingRef.current === side) commit(); }}
-            onContentSizeChange={e => setInputHeight(Math.max(22, e.nativeEvent.contentSize.height))}
-            autoFocus
+            onContentSizeChange={e => {
+              if (editingRef.current === side) setInputHeight(Math.max(22, e.nativeEvent.contentSize.height));
+            }}
             multiline
             maxLength={limit}
             scrollEnabled={false}
-            style={[textStyle, styles.input, { height: inputHeight }, Platform.OS === 'web' && ({ outlineWidth: 0 } as any)]}
-            placeholder={side === 'front' ? (fiche ? 'Titre, puis une info par ligne' : 'Question') : 'Réponse'}
+            editable={!deleting}
+            // Hors saisie, le champ est transparent : pas de soulignement du correcteur par-dessus le texte
+            spellCheck={isEditing}
+            style={[
+              textStyle,
+              styles.input,
+              isEditing ? { height: inputHeight } : [StyleSheet.absoluteFill, staticStyles.hiddenInput],
+              Platform.OS === 'web' && ({ outlineWidth: 0 } as any),
+            ]}
+            placeholder={isEditing ? (side === 'front' ? (fiche ? 'Titre, puis une info par ligne' : 'Question') : 'Réponse') : undefined}
             placeholderTextColor={theme.textMuted}
             selectionColor={theme.primary}
           />
-        ) : (
-          <Text style={textStyle} onLayout={e => { textHeights.current[side] = e.nativeEvent.layout.height; }}>
-            {fiche && side === 'front' ? (
-              // Fiche : la 1re ligne est le titre
-              <>
-                <Text style={styles.frontText}><RichText text={current.front.split('\n')[0]} /></Text>
-                {current.front.includes('\n') && <RichText text={'\n' + current.front.split('\n').slice(1).join('\n')} />}
-              </>
-            ) : (
-              <RichText text={current[side]} />
-            )}
-          </Text>
-        )}
+        </View>
 
         {status?.kind === 'error' && !isEditing && (
           <Text style={[staticStyles.errorText, { marginTop: 6 }]}>{status.message}</Text>

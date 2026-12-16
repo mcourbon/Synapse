@@ -224,6 +224,8 @@ separate update, so a DB without the migration still works (engagement just stay
 - **Profile forecast** (`components/ReviewForecastChart.tsx`, `weekForecast`): already-seen
   cards due each of the next 7 days (overdue counted today, new cards excluded).
 - **Search / sort / tags** (`utils/cardFilter.ts`): deck screen has a search box, a sort menu
+  (a floating bubble under the sort button, rendered at `mainContent` level with a transparent
+  backdrop: nothing below moves; on Android a child outside its parent's bounds gets no touches)
   and category chips; the collections screen searches every card (accent-insensitive) and
   opens the deck with `?q=` prefilled. "S'entraîner" on a filtered deck practices only the
   shown cards.
@@ -254,8 +256,11 @@ separate update, so a DB without the migration still works (engagement just stay
   the widgets (`refreshWidgets`), then, if reminders are on, notifies due cards at most every
   6 h and only 9h–22h. Disabling reminders no longer unregisters it.
 - **Card window** (`components/CardDetailModal.tsx`, a tap on a card in a collection): recto and
-  verso are edited in place (tap the box, B / I and OK in its label row; leaving the field, tapping
-  the other box or closing saves it, an empty side is refused), trash top left opens the usual
+  verso are edited in place: a transparent TextInput always sits on the formatted text, so a tap
+  puts the caret right where it lands (on focus the formatted text is hidden and the raw text shows;
+  a fiche's title stays the same size as its other lines so both layouts match). B / I and OK in the
+  label row; leaving the field, tapping the other box or closing saves it, an empty side is refused;
+  `spellCheck` only while editing (the hidden input's squiggles showed through), trash top left opens the usual
   `ConfirmModal` (rendered inside the card window's Modal so it stacks on top), "Image, catégories, type de carte" closes it and opens
   `EditCardModal`, stats below. It replaced the deck screen's edit mode (magic-wand button).
 - **Collections list**: a segmented mastery bar (one green, three shades) and "X % maîtrisé" per deck (`masteryBreakdown`).
@@ -265,6 +270,10 @@ separate update, so a DB without the migration still works (engagement just stay
   green = add a collection (collections screen). The home quick add (`AddCardModal` without
   `deckId`) orders its deck chips by last card added (`utils/deckOrder.ts`, a deck without cards
   counts at its creation date, so a deck just created there comes first) and preselects the first.
+
+Horizontal chip rows (deck categories, quick-add collections, read-aloud languages) use
+`components/ChipScroller.tsx`: a horizontal ScrollView that, on web, also scrolls with a mouse drag
+and the vertical wheel (a drag doesn't press the chip under the pointer).
 
 ### Duplicate warning (`utils/duplicates.ts`)
 

@@ -13,6 +13,7 @@ import EditCardModal from '../../components/EditCardModal';
 import ConfirmModal from '../../components/ConfirmModal';
 import Toast from '../../components/Toast';
 import CardDetailModal from '../../components/CardDetailModal';
+import ChipScroller from '../../components/ChipScroller';
 import { getCardMastery, difficultyToEasePercent } from '../../utils/fsrs';
 import { MASTERY_COLORS, MASTERY_LABELS, formatNextReview } from '../../utils/cardMastery';
 import { isFiche, ficheSteps, cardTitle } from '../../utils/fiche';
@@ -74,6 +75,13 @@ export default function DeckDetail() {
   const [sort, setSort] = useState<CardSort>('recent');
   const [category, setCategory] = useState<string | null>(null);
   const [showSortMenu, setShowSortMenu] = useState(false);
+  // Menu de tri : bulle posée par-dessus la liste (rien ne se décale), sous le bouton de tri.
+  // Placée au niveau de mainContent (pas dans listTools) : sur Android, un enfant qui dépasse
+  // de son parent ne reçoit pas les touches.
+  const [sortMenuTop, setSortMenuTop] = useState(0);
+  const listToolsY = useRef(0);
+  const searchRowBottom = useRef(0); // dans listTools
+  const sortMenuAnim = useRef(new Animated.Value(0)).current;
   const [loading, setLoading] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
   // Carte ouverte dans le modal "Modifier la carte" (null = fermé)
@@ -320,11 +328,24 @@ titleUnderline: {
     borderColor: theme.border,
   },
   sortMenu: {
+    position: 'absolute',
+    right: 20,
+    width: 230,
     backgroundColor: theme.surface,
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: theme.border,
-    overflow: 'hidden',
+    paddingVertical: 4,
+    zIndex: 30,
+    elevation: 12,
+    shadowColor: theme.shadow,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.25,
+    shadowRadius: 14,
+  },
+  sortBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 25,
   },
   sortOption: {
     flexDirection: 'row',
@@ -1148,6 +1169,18 @@ titleUnderline: {
     }).start();
   };
 
+  const toggleSortMenu = (open: boolean) => {
+    if (open) {
+      // Calculé à l'ouverture : les onLayout des enfants arrivent avant celui du parent
+      setSortMenuTop(listToolsY.current + searchRowBottom.current + 6);
+      setShowSortMenu(true);
+      sortMenuAnim.setValue(0);
+      Animated.spring(sortMenuAnim, { toValue: 1, tension: 260, friction: 20, useNativeDriver: true }).start();
+    } else {
+      Animated.timing(sortMenuAnim, { toValue: 0, duration: 110, useNativeDriver: true }).start(() => setShowSortMenu(false));
+    }
+  };
+
   /** Suppression depuis la fenêtre de la carte (qui demande elle-même la confirmation). */
   const deleteCard = async (card: Card): Promise<boolean> => {
     try {
@@ -1330,8 +1363,11 @@ titleUnderline: {
         </View>
       ) : (
         <>
-          <View style={styles.listTools}>
-            <View style={styles.searchRow}>
+          <View style={styles.listTools} onLayout={e => { listToolsY.current = e.nativeEvent.layout.y; }}>
+            <View
+              style={styles.searchRow}
+              onLayout={e => { searchRowBottom.current = e.nativeEvent.layout.y + e.nativeEvent.layout.height; }}
+            >
               <View style={styles.searchBox}>
                 <Ionicons name="search" size={18} color={theme.textSecondary} />
                 <TextInput
@@ -1351,30 +1387,14 @@ titleUnderline: {
               </View>
               <Pressable
                 style={styles.sortButton}
-                onPress={() => setShowSortMenu(!showSortMenu)}
+                onPress={() => toggleSortMenu(!showSortMenu)}
                 accessibilityLabel={`Trier : ${CARD_SORT_LABELS[sort]}`}
               >
                 <Ionicons name="swap-vertical" size={20} color={sort === 'recent' ? theme.textSecondary : theme.primary} />
               </Pressable>
             </View>
-            {showSortMenu && (
-              <View style={styles.sortMenu}>
-                {(Object.keys(CARD_SORT_LABELS) as CardSort[]).map(key => (
-                  <Pressable
-                    key={key}
-                    style={styles.sortOption}
-                    onPress={() => { setSort(key); setShowSortMenu(false); }}
-                  >
-                    <Text style={[styles.sortOptionText, key === sort && { color: theme.primary, fontWeight: '700' }]}>
-                      {CARD_SORT_LABELS[key]}
-                    </Text>
-                    {key === sort && <Ionicons name="checkmark" size={18} color={theme.primary} />}
-                  </Pressable>
-                ))}
-              </View>
-            )}
             {categories.length > 0 && (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <ChipScroller>
                 {[null, ...categories].map(cat => {
                   const active = cat === category;
                   return (
@@ -1389,7 +1409,7 @@ titleUnderline: {
                     </Pressable>
                   );
                 })}
-              </ScrollView>
+              </ChipScroller>
             )}
           </View>
           <FlatList
@@ -1403,6 +1423,36 @@ titleUnderline: {
           />
         </>
       )}
+
+        {/* Menu de tri (bulle) */}
+        {showSortMenu && (
+          <>
+            <Pressable style={styles.sortBackdrop} onPress={() => toggleSortMenu(false)} accessibilityLabel="Fermer le tri" />
+            <Animated.View
+              style={[styles.sortMenu, {
+                top: sortMenuTop,
+                opacity: sortMenuAnim,
+                transform: [
+                  { translateY: sortMenuAnim.interpolate({ inputRange: [0, 1], outputRange: [-6, 0] }) },
+                  { scale: sortMenuAnim.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) },
+                ],
+              }]}
+            >
+              {(Object.keys(CARD_SORT_LABELS) as CardSort[]).map(key => (
+                <Pressable
+                  key={key}
+                  style={styles.sortOption}
+                  onPress={() => { setSort(key); toggleSortMenu(false); }}
+                >
+                  <Text style={[styles.sortOptionText, key === sort && { color: theme.primary, fontWeight: '700' }]}>
+                    {CARD_SORT_LABELS[key]}
+                  </Text>
+                  {key === sort && <Ionicons name="checkmark" size={18} color={theme.primary} />}
+                </Pressable>
+              ))}
+            </Animated.View>
+          </>
+        )}
 
         {/* Ajout de carte : bouton flottant bleu, comme sur l'accueil (bleu = carte,
             vert = collection sur l'écran Collections) */}

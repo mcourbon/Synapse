@@ -26,6 +26,7 @@ import CardImageField, { CardImageValue } from './CardImageField';
 import { uploadCardImage, removeCardImage } from '../lib/cardImages';
 import { questionKey, isDuplicateQuestion } from '../utils/duplicates';
 import { orderDecksByLastCard } from '../utils/deckOrder';
+import ChipScroller from './ChipScroller';
 
 
 // Couleurs hardcodées — module level (iOS safe, jamais dans StyleSheet inside component)
@@ -622,7 +623,7 @@ export default function AddCardModal({
                   </View>
                 ) : (
                   <View>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.deckSelector}>
+                    <ChipScroller style={styles.deckSelector}>
                       {decks.map((deck) => (
                         <Pressable
                           key={deck.id}
@@ -640,7 +641,7 @@ export default function AddCardModal({
                           </Text>
                         </Pressable>
                       ))}
-                    </ScrollView>
+                    </ChipScroller>
                     <Pressable 
                       style={styles.switchButton}
                       onPress={() => setShowAddDeckModal(true)}

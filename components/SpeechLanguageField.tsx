@@ -1,9 +1,10 @@
 // components/SpeechLanguageField.tsx
 // Réglage "Lecture à voix haute" d'une collection (création et modification) : désactivé
 // par défaut ; activé, on choisit la langue du recto et celle du verso.
-import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../contexts/ThemeContext';
+import ChipScroller from './ChipScroller';
 import ToggleSwitch from './ToggleSwitch';
 import { SPEECH_LANGUAGES, speechLanguageLabel } from '../utils/speech';
 import { useMissingVoices, openVoiceInstall } from '../lib/speechVoices';
@@ -37,9 +38,7 @@ function LanguageChips({
   return (
     <View style={styles.chipsGroup}>
       <Text style={[styles.chipsLabel, { color: theme.textSecondary }]}>{label}</Text>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
+      <ChipScroller
         contentContainerStyle={styles.chipsRow}
         keyboardShouldPersistTaps="handled"
       >
@@ -63,7 +62,7 @@ function LanguageChips({
             </Pressable>
           );
         })}
-      </ScrollView>
+      </ChipScroller>
     </View>
   );
 }
