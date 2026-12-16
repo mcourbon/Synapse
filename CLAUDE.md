@@ -239,8 +239,10 @@ separate update, so a DB without the migration still works (engagement just stay
   automatically on the next study day if enough freezes remain (`updateStreakOnStudy`).
 - **In-session feedback**: `components/ReviewPop.tsx` for card level-ups ("↑ Maîtrisée") and combo
   milestones (`COMBO_MILESTONES` in `StreakFlame`, flame color changes); `components/CelebrationBanner.tsx`
-  for goal reached, freezes, and badges unlocked (leaves after 2.8 s, or at once on tap or an upward
-  swipe; holding it pauses the timer). The end modal shows the cards that progressed, the best combo, and the goal.
+  for goal reached, freezes, and badges unlocked (leaves after 2.8 s or at once on an upward swipe;
+  holding it pauses the timer). A tap opens `/achievements?highlight=<ids>` with the badges announced
+  in the last 10 minutes (`takeRecentBadgeIds`), animated by `BadgeHighlight` (bounce, pulsing ring,
+  "Nouveau" chip); the queue is cleared so nothing keeps buzzing under that screen. The end modal shows the cards that progressed, the best combo, and the goal.
 - **Badges**: `ACHIEVEMENTS` with pure `check(ctx)`; time-based secret ones require `isReview`
   so merely opening the app at night unlocks nothing.
 - **Reminders** (`lib/streakReminder.ts`): dated 20h notifications ("série en danger"),
@@ -255,7 +257,10 @@ separate update, so a DB without the migration still works (engagement just stay
 - **Profile history** (`components/ActivityHistoryChart.tsx`, `weeklyActivity`): answers per week
   (Monday-based) over the last 12 weeks, from `daily_counts` (`Engagement.dailyCounts`).
 - **Add buttons**: floating `+` bottom right everywhere: blue = add a card (home, deck screen),
-  green = add a collection (collections screen).
+  green = add a collection (collections screen). The home quick add (`AddCardModal` without
+  `deckId`) preselects the collection of the last card added that way (AsyncStorage
+  `quickAddDeckId:<userId>`, falls back to the newest; a collection created from the modal wins)
+  and scrolls the deck chips to it.
 
 ### Duplicate warning (`utils/duplicates.ts`)
 

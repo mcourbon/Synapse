@@ -1,5 +1,5 @@
 // components/AddCardModal.tsx
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Modal,
   View,
@@ -11,6 +11,7 @@ import {
   Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../lib/supabase';
 import { logError } from '../lib/logger';
@@ -50,6 +51,9 @@ const staticStyles = StyleSheet.create({
   },
 });
 
+/** Dernière collection utilisée par l'ajout rapide (accueil), présélectionnée la fois suivante. */
+const lastDeckKey = (userId: string) => `quickAddDeckId:${userId}`;
+
 interface AddCardModalProps {
   visible: boolean;
   onClose: () => void;
@@ -86,6 +90,20 @@ export default function AddCardModal({
   // États pour la sélection de deck (si deckId n'est pas fourni)
   const [decks, setDecks] = useState<Deck[]>([]);
   const [selectedDeckId, setSelectedDeckId] = useState<string>('');
+  // Défilement de la liste horizontale des collections jusqu'à celle présélectionnée
+  const deckScrollRef = useRef<ScrollView>(null);
+  const deckOffsets = useRef<Record<string, number>>({});
+  const scrolledToSelected = useRef(false);
+  const scrollToDeck = (id: string) => {
+    const x = deckOffsets.current[id];
+    if (scrolledToSelected.current || x === undefined || id !== selectedDeckId) return;
+    scrolledToSelected.current = true;
+    deckScrollRef.current?.scrollTo({ x: Math.max(0, x - 16), animated: false });
+  };
+  // La liste peut être affichée avant ou après le choix de la collection : on tente aux deux moments.
+  useEffect(() => {
+    if (selectedDeckId) scrollToDeck(selectedDeckId);
+  }, [selectedDeckId]);
   const [showAddDeckModal, setShowAddDeckModal] = useState(false);
   
   // Questions déjà présentes dans la collection, pour prévenir d'un doublon (sans bloquer)
@@ -369,7 +387,8 @@ export default function AddCardModal({
     }
   }, [currentCategoryInput, existingCategories, categories]);
 
-  const fetchDecks = async () => {
+  /** newest : après création d'une collection depuis ce modal, c'est elle qu'on sélectionne. */
+  const fetchDecks = async (newest = false) => {
     if (!user) return;
 
     try {
@@ -381,10 +400,14 @@ export default function AddCardModal({
 
       if (error) throw error;
 
-      setDecks(data || []);
       if (data && data.length > 0) {
-        setSelectedDeckId(data[0].id);
+        // Ajouter plusieurs cartes d'affilée : on reprend la collection de la dernière
+        // carte ajoutée (si elle existe encore), sinon la plus récente.
+        const saved = newest ? null : await AsyncStorage.getItem(lastDeckKey(user.id)).catch(() => null);
+        scrolledToSelected.current = false;
+        setSelectedDeckId(data.find(d => d.id === saved)?.id ?? data[0].id);
       }
+      setDecks(data || []);
     } catch (err) {
       // Sans la liste des decks, impossible de choisir où ranger la carte
       logError('AddCardModal.fetchDecks', err);
@@ -439,7 +462,7 @@ export default function AddCardModal({
   };
 
   const handleDeckCreated = async () => {
-    await fetchDecks();
+    await fetchDecks(true);
     setShowAddDeckModal(false);
   };
 
@@ -488,6 +511,8 @@ export default function AddCardModal({
         removeCardImage(imageUrl); // pas d'image orpheline dans le stockage
         throw error;
       }
+
+      if (!deckId) AsyncStorage.setItem(lastDeckKey(user.id), targetDeckId).catch(() => {});
 
       // Confirmation affichée par l'écran parent (Toast), pas d'Alert native
       closeModal();
@@ -610,10 +635,15 @@ export default function AddCardModal({
                   </View>
                 ) : (
                   <View>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.deckSelector}>
+                    <ScrollView ref={deckScrollRef} horizontal showsHorizontalScrollIndicator={false} style={styles.deckSelector}>
                       {decks.map((deck) => (
                         <Pressable
                           key={deck.id}
+                          onLayout={e => {
+                            // Collection présélectionnée hors de l'écran : on fait défiler jusqu'à elle
+                            deckOffsets.current[deck.id] = e.nativeEvent.layout.x;
+                            scrollToDeck(deck.id);
+                          }}
                           style={[
                             styles.deckOption,
                             selectedDeckId === deck.id && styles.deckOptionSelected
