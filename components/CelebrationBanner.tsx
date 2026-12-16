@@ -2,7 +2,8 @@
 // Bandeau de célébration qui glisse du haut de l'écran : objectif du jour atteint,
 // badge débloqué, gel de série gagné ou utilisé. Les annonces arrivent dans une file
 // (useCelebrations) et passent une par une, avec une vibration "succès".
-// Il part seul après VISIBLE_MS ; un tap ou un glissé vers le haut le ferme tout de suite.
+// Il part seul après VISIBLE_MS ; un glissé vers le haut le ferme tout de suite, un tap
+// ouvre les Accomplissements (onOpen), où les badges qu'on vient d'obtenir sont mis en avant.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Animated, Easing, Pressable, PanResponder } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,29 +17,52 @@ export interface Celebration {
   /** Nom d'icône Ionicons. */
   icon: string;
   color: string;
+  /** Badge annoncé : il sera mis en avant dans les Accomplissements. */
+  achievementId?: string;
 }
 
 const VISIBLE_MS = 2800;
 /** Glissé vers le haut au-delà duquel le bandeau part (px), ou flick assez rapide (px/ms). */
 const DISMISS_DISTANCE = 30;
 const DISMISS_VELOCITY = 0.5;
+/** Un badge annoncé il y a moins longtemps que ça est encore "qu'on vient d'avoir". */
+const RECENT_BADGE_MS = 10 * 60 * 1000;
 
 /** File d'annonces : push() en ajoute, le bandeau les affiche l'une après l'autre. */
 export function useCelebrations() {
   const [queue, setQueue] = useState<Celebration[]>([]);
+  // Badges annoncés récemment (y compris ceux déjà passés), pour les mettre tous en avant
+  // quand on ouvre les Accomplissements depuis le bandeau.
+  const recentBadges = useRef<{ id: string; at: number }[]>([]);
   const push = useCallback((...items: Celebration[]) => {
-    if (items.length) setQueue(prev => [...prev, ...items]);
+    if (!items.length) return;
+    const now = Date.now();
+    for (const item of items) {
+      if (item.achievementId) recentBadges.current.push({ id: item.achievementId, at: now });
+    }
+    setQueue(prev => [...prev, ...items]);
   }, []);
   const shift = useCallback(() => setQueue(prev => prev.slice(1)), []);
-  return { current: queue[0] ?? null, push, shift };
+  /** Vide la file (on quitte l'écran : plus d'annonce ni de vibration en dessous). */
+  const clear = useCallback(() => setQueue([]), []);
+  /** Ids des badges annoncés ces dernières minutes, puis oublie-les. */
+  const takeRecentBadgeIds = useCallback(() => {
+    const since = Date.now() - RECENT_BADGE_MS;
+    const ids = [...new Set(recentBadges.current.filter(b => b.at >= since).map(b => b.id))];
+    recentBadges.current = [];
+    return ids;
+  }, []);
+  return { current: queue[0] ?? null, push, shift, clear, takeRecentBadgeIds };
 }
 
 interface CelebrationBannerProps {
   celebration: Celebration | null;
   onDone: () => void;
+  /** Tap sur le bandeau. Sans lui, le tap ferme simplement le bandeau. */
+  onOpen?: (celebration: Celebration) => void;
 }
 
-export default function CelebrationBanner({ celebration, onDone }: CelebrationBannerProps) {
+export default function CelebrationBanner({ celebration, onDone, onOpen }: CelebrationBannerProps) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const anim = useRef(new Animated.Value(0)).current;
@@ -71,6 +95,14 @@ export default function CelebrationBanner({ celebration, onDone }: CelebrationBa
       Animated.timing(anim, { toValue: 0, duration: 200, useNativeDriver: true }),
     ]).start(() => onDone());
   }, [onDone, insets.top]);
+
+  const open = () => {
+    if (!onOpen || !celebration) return hide();
+    if (closing.current) return;
+    closing.current = true;
+    clearTimer();
+    onOpen(celebration);
+  };
 
   const pan = useMemo(
     () =>
@@ -177,7 +209,7 @@ export default function CelebrationBanner({ celebration, onDone }: CelebrationBa
       ]}
     >
       <View style={styles.dragZone} {...pan.panHandlers}>
-        <Pressable style={styles.banner} onPress={hide}>
+        <Pressable style={({ pressed }) => [styles.banner, pressed && { opacity: 0.85 }]} onPress={open}>
           <View style={styles.iconBubble}>
             <Ionicons name={celebration.icon as any} size={24} color={celebration.color} />
           </View>

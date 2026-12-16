@@ -130,7 +130,13 @@ function outcomeCelebrations(outcome: ReviewOutcome): Celebration[] {
 }
 
 function achievementCelebrations(unlocked: Achievement[]): Celebration[] {
-  return unlocked.map(a => ({ title: `Badge débloqué : ${a.title}`, subtitle: a.description, icon: a.icon, color: a.color }));
+  return unlocked.map(a => ({
+    title: `Badge débloqué : ${a.title}`,
+    subtitle: a.description,
+    icon: a.icon,
+    color: a.color,
+    achievementId: a.id,
+  }));
 }
 
 function plural(n: number, word: string): string {
@@ -1784,7 +1790,17 @@ export default function Home() {
       </InfoModal>
 
       {/* Célébrations : objectif du jour, badges, gels de série */}
-      <CelebrationBanner celebration={showEndSessionModal ? null : celebrations.current} onDone={celebrations.shift} />
+      <CelebrationBanner
+        celebration={showEndSessionModal ? null : celebrations.current}
+        onDone={celebrations.shift}
+        onOpen={() => {
+          // Tap : Accomplissements, badges qu'on vient d'avoir mis en avant. La file est
+          // vidée pour que rien ne continue de s'annoncer (et vibrer) sous l'autre écran.
+          const ids = celebrations.takeRecentBadgeIds();
+          celebrations.clear();
+          router.push(ids.length ? { pathname: '/achievements', params: { highlight: ids.join(',') } } : '/achievements');
+        }}
+      />
     </SafeAreaView>
   );
 }

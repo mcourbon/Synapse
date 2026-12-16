@@ -21,7 +21,9 @@ export default function BackButton({ onPress }: { onPress: () => void }) {
       hitSlop={8}
       accessibilityRole="button"
       accessibilityLabel="Retour"
-      style={[styles.button, { backgroundColor: theme.surface, shadowColor: theme.shadow }]}
+      // Toutes les propriétés d'ombre dans le même objet : react-native-web ne compose pas
+      // une ombre dont la couleur est dans un objet et le décalage dans un autre (pas d'ombre).
+      style={[styles.button, { backgroundColor: theme.surface, shadowColor: theme.shadow, ...SHADOW }]}
     >
       <Ionicons name="chevron-back" size={24} color={theme.primary} />
     </Pressable>
@@ -35,9 +37,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
     elevation: 3,
   },
 });
+
+const SHADOW = { shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 4 };

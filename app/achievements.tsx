@@ -2,12 +2,14 @@
 // Accomplissements : badges obtenus (en couleur, avec leur date) et à obtenir (grisés),
 // les badges secrets restant "???" tant qu'ils ne sont pas débloqués. En tête : série
 // de jours, gels de série en réserve et objectif du jour.
-import { useCallback, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView } from 'react-native';
+// Ouvert depuis le bandeau d'un badge (?highlight=id1,id2), les badges qu'on vient d'avoir
+// sont mis en avant : petit rebond, contour qui pulse dans leur couleur, pastille "Nouveau".
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, StyleSheet, Pressable, ScrollView, Animated, Easing } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import BackButton from '../components/BackButton';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { StatsTracker, Engagement, EMPTY_ENGAGEMENT } from '../lib/statsTracker';
@@ -21,8 +23,91 @@ const staticStyles = StyleSheet.create({
   goal: { color: '#10B981' },
 });
 
+// Mise en avant des badges qu'on vient d'avoir (BadgeHighlight) — module level (iOS safe)
+const highlightStyles = StyleSheet.create({
+  highlightWrap: {
+    width: '47%',
+    flexGrow: 1,
+  },
+  highlightRing: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 16,
+    borderWidth: 2.5,
+  },
+  newChip: {
+    position: 'absolute',
+    top: -8,
+    right: 10,
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  newChipText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+});
+
+/**
+ * Mise en avant d'un badge qu'on vient d'obtenir. Démarre quand `active` passe à true
+ * (le badge n'est affiché obtenu qu'une fois les stats chargées). Tout tourne sur le
+ * pilote natif : échelle du badge et opacité d'un contour posé par-dessus.
+ */
+function BadgeHighlight({ color, active, delay, children }: {
+  color: string;
+  active: boolean;
+  delay: number;
+  children: React.ReactNode;
+}) {
+  const scale = useRef(new Animated.Value(1)).current;
+  const glow = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!active) return;
+    const pulse = Animated.sequence([
+      Animated.timing(glow, { toValue: 1, duration: 420, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+      Animated.timing(glow, { toValue: 0.35, duration: 420, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+    ]);
+    const anim = Animated.sequence([
+      Animated.delay(delay),
+      Animated.parallel([
+        Animated.sequence([
+          Animated.timing(scale, { toValue: 1.07, duration: 180, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+          Animated.spring(scale, { toValue: 1, tension: 140, friction: 5, useNativeDriver: true }),
+        ]),
+        Animated.sequence([
+          Animated.loop(pulse, { iterations: 3 }),
+          // Reste allumé ensuite : on voit encore lesquels sont nouveaux en faisant défiler.
+          Animated.timing(glow, { toValue: 1, duration: 300, useNativeDriver: true }),
+        ]),
+      ]),
+    ]);
+    anim.start();
+    return () => anim.stop();
+  }, [active]);
+
+  return (
+    <Animated.View style={[highlightStyles.highlightWrap, { transform: [{ scale }] }]}>
+      {children}
+      <Animated.View
+        pointerEvents="none"
+        style={[highlightStyles.highlightRing, { borderColor: color, backgroundColor: `${color}10`, opacity: glow }]}
+      />
+      <Animated.View pointerEvents="none" style={[highlightStyles.newChip, { backgroundColor: color, opacity: glow }]}>
+        <Text style={highlightStyles.newChipText}>Nouveau</Text>
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
 export default function Achievements() {
   const router = useRouter();
+  const { highlight } = useLocalSearchParams<{ highlight?: string }>();
+  const highlighted = useMemo(
+    () => (typeof highlight === 'string' ? highlight.split(',').filter(Boolean) : []),
+    [highlight]
+  );
   const { user } = useAuth();
   const { theme } = useTheme();
   const [engagement, setEngagement] = useState<Engagement>(EMPTY_ENGAGEMENT);
@@ -133,6 +218,11 @@ export default function Achievements() {
     badgeLocked: {
       opacity: 0.55,
     },
+    // Dans BadgeHighlight, c'est l'enveloppe qui prend la place du badge dans la grille.
+    badgeInHighlight: {
+      width: '100%',
+      flexGrow: 0,
+    },
     iconCircle: {
       width: 56,
       height: 56,
@@ -165,10 +255,15 @@ export default function Achievements() {
     const date = unlocked[achievement.id];
     const hidden = achievement.secret && !date;
     const color = date ? achievement.color : theme.textMuted;
-    return (
+    const rank = highlighted.indexOf(achievement.id);
+    const badge = (
       <View
         key={achievement.id}
-        style={[styles.badge, date ? { borderColor: `${achievement.color}55` } : styles.badgeLocked]}
+        style={[
+          styles.badge,
+          date ? { borderColor: `${achievement.color}55` } : styles.badgeLocked,
+          rank >= 0 && styles.badgeInHighlight,
+        ]}
       >
         <View style={[styles.iconCircle, { backgroundColor: `${color}22` }]}>
           <Ionicons name={(hidden ? 'help' : date ? achievement.icon : 'lock-closed') as any} size={26} color={color} />
@@ -181,6 +276,13 @@ export default function Achievements() {
           </Text>
         )}
       </View>
+    );
+    if (rank < 0) return badge;
+    return (
+      // Un léger décalage entre plusieurs badges nouveaux : ils s'allument l'un après l'autre.
+      <BadgeHighlight key={achievement.id} color={achievement.color} active={!!date} delay={250 + rank * 180}>
+        {badge}
+      </BadgeHighlight>
     );
   };
 
