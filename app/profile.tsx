@@ -24,6 +24,8 @@ import ActivityHistoryChart from '../components/ActivityHistoryChart';
 import { enableReviewReminders, disableReviewReminders, areReviewRemindersEnabled } from '../lib/notifications';
 import { Engagement, EMPTY_ENGAGEMENT } from '../lib/statsTracker';
 import { ACHIEVEMENTS } from '../utils/achievements';
+import { expandDirections, hasReverseColumns } from '../utils/direction';
+import { isGuestMode } from '../lib/guestMode';
 import { weekForecast, weeklyActivity, type DayForecast, NEW_CARDS_PER_DAY_OPTIONS, NO_NEW_CARDS_LIMIT, DAILY_GOAL_OPTIONS, GOAL_ALL_DUE, MAX_CUSTOM_GOAL, MIN_CUSTOM_GOAL, parseCustomGoal } from '../utils/engagement';
 
 export default function Profile() {
@@ -58,11 +60,16 @@ export default function Profile() {
       // Révisions des 7 prochains jours
       supabase
         .from('cards')
-        .select('next_review, last_reviewed, stability, decks!inner(user_id)')
+        .select('*, decks!inner(user_id, both_directions)')
         .eq('decks.user_id', user.id)
         .then(({ data, error }) => {
-          if (error) logError('Profile.forecast', error);
-          else setForecast(weekForecast((data || []) as any[]));
+          if (error) { logError('Profile.forecast', error); return; }
+          const rows = (data || []) as any[];
+          // Collections "deux sens" : chaque sens a son planning (cf. utils/direction.ts)
+          const items = isGuestMode() || hasReverseColumns(rows)
+            ? expandDirections(rows, card => !!card.decks?.both_directions)
+            : rows;
+          setForecast(weekForecast(items));
         });
     }, [user])
   );

@@ -233,10 +233,19 @@ separate update, so a DB without the migration still works (engagement just stay
   in a per-day id set (AsyncStorage) and excluded from `selectDueCards`, so failing one never
   makes the goal grow back, even after a reload.
 - **Both directions** (`utils/direction.ts`, `decks.both_directions`, migration
-  `20261211100000_deck_both_directions.sql`): per-collection toggle on the deck screen. About half
-  the cards are shown back-first (`card.reversed`, client-only, never written); same FSRS
-  schedule whichever side is shown. Fiches never reverse; the home tinycard's first card stays
-  front-first. Always render with `questionText` / `answerText`.
+  `20261211100000_deck_both_directions.sql`): per-collection toggle on the deck screen. Like Anki,
+  each direction has its own FSRS schedule, but the card stays ONE row (one card in the collection):
+  the reverse side's schedule lives in `cards.rev_*` columns (migration
+  `20261216120000_card_reverse_schedule.sql`, all null = reverse side still new). `fetchAllCards`
+  (home) expands each eligible card into two review items (`expandDirections`; the reverse one is
+  `reverseItem`: id suffixed `:rev`, `reversed: true`, FSRS fields read from `rev_*`), so due/new
+  cards, the goal, bonus ids and the widget count each direction; `persistReview` writes through
+  `reviewStorage` (real card id, `rev_*` keys). Same expansion in the profile forecast and the
+  notification count. The card window shows each direction's stats ("Recto → Verso / Verso → Recto").
+  Turning a deck to "deux sens" adds its reverse sides as new cards (capped by the new-cards quota
+  of the goal). Without the `rev_*` columns (`hasReverseColumns`, guest mode always has them) the old
+  behavior stays: random direction, shared schedule. Practice ("S'entraîner") still picks a random
+  direction (no writes). Fiches never reverse. Always render with `questionText` / `answerText`.
 - **Streak freeze**: one is earned every 7 consecutive days (max 2); missed days are covered
   automatically on the next study day if enough freezes remain (`updateStreakOnStudy`).
 - **In-session feedback**: `components/ReviewPop.tsx` for card level-ups ("↑ Maîtrisée") and combo

@@ -35,7 +35,16 @@ export interface Card {
   categories?: string[];
   // Image de la carte (bucket card-images), affichée avec la question
   image_url?: string | null;
-  // Client uniquement, jamais écrit en base : carte posée à l'envers dans cette session
+  // Planning du sens inverse (collections "deux sens"), cf. utils/direction.ts.
+  // Null tant que ce sens n'a jamais été révisé.
+  rev_next_review?: string | null;
+  rev_interval?: number | null;
+  rev_repetitions?: number | null;
+  rev_last_reviewed?: string | null;
+  rev_lapses?: number | null;
+  rev_stability?: number | null;
+  rev_difficulty?: number | null;
+  // Client uniquement, jamais écrit en base : élément posé à l'envers (verso en question)
   reversed?: boolean;
 }
 

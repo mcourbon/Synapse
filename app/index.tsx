@@ -41,7 +41,8 @@ import { masteryLevelUp, reviewForecast, ReviewForecast, goalTarget, isGoalReach
 import { Achievement } from '../utils/achievements';
 import { MASTERY_COLORS, MASTERY_LABELS } from '../utils/cardMastery';
 import { hapticSuccess, hapticTick } from '../utils/haptics';
-import { assignDirections, questionText, answerText } from '../utils/direction';
+import { assignDirections, questionText, answerText, expandDirections, hasReverseColumns, reviewStorage } from '../utils/direction';
+import { isGuestMode } from '../lib/guestMode';
 import RichText from '../components/RichText';
 import SpeakButton, { speakAnswerStyle } from '../components/SpeakButton';
 import { speechLangFor } from '../utils/speech';
@@ -213,6 +214,8 @@ export default function Home() {
   const pendingAnswerRef = useRef<PendingAnswer | null>(null);
   // Nouvelles cartes révisées en bonus aujourd'hui, hors objectif (cf. lib/goalBonus.ts)
   const bonusIdsRef = useRef<Set<string>>(new Set());
+  // Colonnes rev_* présentes : chaque sens a son planning (sinon sens tiré au hasard)
+  const separateDirectionsRef = useRef(false);
   const [canUndo, setCanUndo] = useState(false);
 
   const fadeAnimation = useRef(new Animated.Value(0)).current;
@@ -787,7 +790,7 @@ export default function Home() {
         // Widget "Question" : questions de cartes dues (texte brut, cartes classiques et
         // fiches), dans un ordre mélangé, 12 au plus
         questions: due
-          .map(card => stripRichText(cardTitle(card)).replace(/\s+/g, ' ').trim())
+          .map(card => stripRichText(card.reversed ? questionText(card) : cardTitle(card)).replace(/\s+/g, ' ').trim())
           .filter(Boolean)
           .sort(() => Math.random() - 0.5)
           .slice(0, 12),
@@ -819,7 +822,12 @@ export default function Home() {
       saveCardsCache(user.id, cards);
     }
     // Réponses pas encore envoyées : déjà appliquées à l'écran
-    return applyPending(cards, await pendingReviews(user.id));
+    const withPending = applyPending(cards, await pendingReviews(user.id));
+    // Collections "deux sens" : le sens inverse de chaque carte devient un élément à part,
+    // avec son propre planning (utils/direction.ts). La carte reste une seule ligne en base.
+    separateDirectionsRef.current = isGuestMode() || hasReverseColumns(withPending);
+    if (!separateDirectionsRef.current) return withPending;
+    return expandDirections(withPending, card => !!card.decks?.both_directions);
   }
 
   // Cartes dues du périmètre choisi, pour construire la file de la session.
@@ -894,7 +902,8 @@ export default function Home() {
   const getCardTextMessage = () => {
     // Cas 1: Il y a une carte à réviser
     if (homeCard) {
-      return cardTitle(homeCard); // pour une fiche : sa 1re ligne, comme au début de la révision
+      // Fiche : sa 1re ligne, comme au début de la révision ; sens inverse : le verso
+      return homeCard.reversed ? questionText(homeCard) : cardTitle(homeCard);
     }
     // Cas 2: Il n'y a pas de carte à réviser, mais l'utilisateur a déjà créé des cartes
     if (totalCardsCount > 0) {
@@ -963,8 +972,11 @@ export default function Home() {
       }
     }
 
-    // Collections "deux sens" : sens tiré au hasard, sauf la 1re carte déjà affichée à l'endroit
-    setDueCards(assignDirections(shuffled, card => !!card.decks?.both_directions, Math.random, !!homeCard));
+    // Collections "deux sens" : chaque sens est déjà un élément à part (fetchAllCards).
+    // Sans les colonnes rev_* : sens tiré au hasard, sauf la 1re carte déjà affichée à l'endroit.
+    setDueCards(separateDirectionsRef.current
+      ? shuffled
+      : assignDirections(shuffled, card => !!card.decks?.both_directions, Math.random, !!homeCard));
     setCurrentCardIndex(0);
     setShowAnswer(false);
     setRevealedSteps(1);
@@ -1108,16 +1120,18 @@ export default function Home() {
   ) => {
     // Toujours via la boîte d'envoi (lib/offline.ts) : gardée sur l'appareil, envoyée
     // dans l'ordre dès que possible. Hors ligne, les réponses attendent le retour du réseau.
+    // Sens inverse d'une carte "deux sens" : même ligne, colonnes rev_*
+    const target = reviewStorage(card, update);
     writeQueueRef.current = writeQueueRef.current.then(async () => {
       try {
         await enqueueReview({
           userId: user!.id,
-          cardId: card.id,
-          update,
+          cardId: target.cardId,
+          update: target.update,
           stats: {
             userId: user!.id,
             response,
-            cardId: card.id,
+            cardId: target.cardId,
             deckId: card.deck_id,
             studyTime,
             ...extra,

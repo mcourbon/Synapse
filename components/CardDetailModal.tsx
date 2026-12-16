@@ -22,6 +22,7 @@ import { Card } from '../types/database';
 import { getCardMastery, difficultyToEasePercent } from '../utils/fsrs';
 import { MASTERY_COLORS, MASTERY_LABELS, formatNextReview } from '../utils/cardMastery';
 import { isFiche, CARD_TEXT_MAX_LENGTH, FICHE_MAX_LENGTH } from '../utils/fiche';
+import { canReverse, reverseItem } from '../utils/direction';
 import { useFormatting } from './FormatButtons';
 import FormatButtons from './FormatButtons';
 import RichText from './RichText';
@@ -44,6 +45,8 @@ interface CardDetailModalProps {
   onDelete: (card: Card) => Promise<boolean>;
   /** Ouvre la modification complète (image, catégories, type). La fenêtre se ferme d'abord. */
   onEditMore: (card: Card) => void;
+  /** Collection en "deux sens" : stats de chaque sens (planning séparé). */
+  bothDirections?: boolean;
 }
 
 const staticStyles = StyleSheet.create({
@@ -72,7 +75,7 @@ const staticStyles = StyleSheet.create({
   },
 });
 
-export default function CardDetailModal({ visible, card, onClose, onCardUpdated, onDelete, onEditMore }: CardDetailModalProps) {
+export default function CardDetailModal({ visible, card, onClose, onCardUpdated, onDelete, onEditMore, bothDirections = false }: CardDetailModalProps) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
@@ -95,6 +98,8 @@ export default function CardDetailModal({ visible, card, onClose, onCardUpdated,
   const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  // Stats affichées : sens normal (recto -> verso) ou inverse, collections "deux sens"
+  const [statsReversed, setStatsReversed] = useState(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   editingRef.current = editing;
@@ -109,6 +114,7 @@ export default function CardDetailModal({ visible, card, onClose, onCardUpdated,
     setSaveState(null);
     setConfirmDelete(false);
     setDeleting(false);
+    setStatsReversed(false);
     fadeAnim.setValue(0);
     Animated.timing(fadeAnim, { toValue: 1, duration: 150, useNativeDriver: true }).start();
   }, [visible, card?.id]);
@@ -372,6 +378,32 @@ export default function CardDetailModal({ visible, card, onClose, onCardUpdated,
       fontWeight: '600',
       color: theme.primary,
     },
+    directionSwitch: {
+      flexDirection: 'row',
+      backgroundColor: theme.background,
+      borderRadius: 12,
+      padding: 3,
+      marginBottom: 12,
+    },
+    directionOption: {
+      flex: 1,
+      paddingVertical: 8,
+      borderRadius: 9,
+      alignItems: 'center',
+    },
+    directionOptionActive: {
+      backgroundColor: theme.surface,
+      borderWidth: 1,
+      borderColor: theme.border,
+    },
+    directionText: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: theme.textSecondary,
+    },
+    directionTextActive: {
+      color: theme.primary,
+    },
     statsMasteryBanner: {
       borderRadius: 14,
       paddingVertical: 14,
@@ -549,15 +581,18 @@ export default function CardDetailModal({ visible, card, onClose, onCardUpdated,
             onPress={e => e.stopPropagation()}
           >
             {current && (() => {
-              const mastery = getCardMastery(current.stability, current.difficulty, current.lapses || 0);
+              const showDirections = bothDirections && canReverse(current);
+              // Sens inverse : même carte, planning lu dans les colonnes rev_*
+              const stats = showDirections && statsReversed ? reverseItem(current) : current;
+              const mastery = getCardMastery(stats.stability, stats.difficulty, stats.lapses || 0);
               const masteryColor = MASTERY_COLORS[mastery] ?? '#8E8E93';
-              const streak = current.repetitions || 0;
-              const lapses = current.lapses || 0;
-              const ease = difficultyToEasePercent(current.difficulty);
+              const streak = stats.repetitions || 0;
+              const lapses = stats.lapses || 0;
+              const ease = difficultyToEasePercent(stats.difficulty);
               const easeLabel = ease == null ? '—' : `${ease}%`;
-              const nextReviewLabel = formatNextReview(current.next_review);
-              const interval = current.interval || 0;
-              const neverReviewed = !current.repetitions && !current.last_reviewed;
+              const nextReviewLabel = formatNextReview(stats.next_review);
+              const interval = stats.interval || 0;
+              const neverReviewed = !stats.repetitions && !stats.last_reviewed;
               const intervalLabel = neverReviewed ? '—' : interval === 0 ? '< 1j' : `${interval}j`;
 
               return (
@@ -591,6 +626,25 @@ export default function CardDetailModal({ visible, card, onClose, onCardUpdated,
                       <Text style={styles.moreText}>Image, catégories, type de carte</Text>
                       <Ionicons name="chevron-forward" size={16} color={theme.primary} />
                     </Pressable>
+
+                    {/* Deux sens : chaque sens a son planning, donc ses stats */}
+                    {showDirections && (
+                      <View style={styles.directionSwitch}>
+                        {[false, true].map(rev => (
+                          <Pressable
+                            key={String(rev)}
+                            style={[styles.directionOption, statsReversed === rev && styles.directionOptionActive]}
+                            onPress={() => setStatsReversed(rev)}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: statsReversed === rev }}
+                          >
+                            <Text style={[styles.directionText, statsReversed === rev && styles.directionTextActive]}>
+                              {rev ? 'Verso → Recto' : 'Recto → Verso'}
+                            </Text>
+                          </Pressable>
+                        ))}
+                      </View>
+                    )}
 
                     {/* Mastery banner */}
                     <View style={[styles.statsMasteryBanner, { backgroundColor: masteryColor + '20' }]}>

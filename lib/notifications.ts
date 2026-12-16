@@ -13,6 +13,8 @@ import * as BackgroundTask from 'expo-background-task';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from './supabase';
 import { isDue } from '../utils/fsrs';
+import { expandDirections, hasReverseColumns } from '../utils/direction';
+import { isGuestMode } from './guestMode';
 import { refreshWidgets } from './widget';
 import { logError } from './logger';
 
@@ -42,12 +44,16 @@ async function getDueCardsCount(): Promise<number> {
 
   const { data: cards, error } = await supabase
     .from('cards')
-    .select('next_review, decks!inner(user_id)')
+    .select('*, decks!inner(user_id, both_directions)')
     .eq('decks.user_id', session.user.id);
 
   if (error || !cards) return 0;
 
-  return cards.filter(card => isDue(card.next_review)).length;
+  // Collections "deux sens" : chaque sens compte (planning séparé, cf. utils/direction.ts)
+  const items = isGuestMode() || hasReverseColumns(cards)
+    ? expandDirections(cards as any[], card => !!card.decks?.both_directions)
+    : cards;
+  return items.filter(card => isDue(card.next_review)).length;
 }
 
 // Doit être défini au niveau module (pas dans un composant) pour que l'OS puisse

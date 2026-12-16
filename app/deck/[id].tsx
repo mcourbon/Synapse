@@ -830,7 +830,8 @@ titleUnderline: {
   // gardait un `card` séparé, synchronisé à la main à chaque changement de carte).
   const trainingCard = trainingCards[currentCardIndex];
 
-  // Collection "deux sens" : environ une carte sur deux posée à l'envers (cf. utils/direction.ts)
+  // Entraînement d'une collection "deux sens" : environ une carte sur deux posée à l'envers,
+  // sans planning (l'entraînement n'écrit rien). La révision, elle, prend chaque sens à part.
   const withDirections = (list: Card[]) => assignDirections(list, () => !!deck?.both_directions);
 
   const handleToggleBothDirections = async (value: boolean) => {
@@ -1332,7 +1333,7 @@ titleUnderline: {
             <View style={staticStyles.directionTextWrap}>
               <Text style={styles.directionLabel}>Réviser dans les deux sens</Text>
               {deck.both_directions && (
-                <Text style={styles.directionHint}>Parfois le verso en question, à toi de trouver le recto</Text>
+                <Text style={styles.directionHint}>Chaque carte est aussi posée à l'envers, avec son propre suivi</Text>
               )}
             </View>
             <ToggleSwitch value={!!deck.both_directions} onValueChange={handleToggleBothDirections} />
@@ -1672,6 +1673,7 @@ titleUnderline: {
           fetchDeckAndCards(); // rafraîchit aussi le cache hors ligne
         }}
         onDelete={deleteCard}
+        bothDirections={!!deck.both_directions}
         onEditMore={card => {
           setShowCardStatsModal(false);
           // Laisse le premier modal se fermer avant d'ouvrir le second (iOS refuse les deux à la fois)
