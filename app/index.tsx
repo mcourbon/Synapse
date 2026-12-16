@@ -32,6 +32,7 @@ import { Engagement, EMPTY_ENGAGEMENT, ReviewOutcome } from '../lib/statsTracker
 import { scheduleStreakReminders } from '../lib/streakReminder';
 import { loadBonusIds, saveBonusIds } from '../lib/goalBonus';
 import { updateWidget } from '../lib/widget';
+import type { WidgetSnapshot } from '../utils/widgetState';
 import { toLocalDateKey } from '../utils/date';
 import {
   enqueueReview, flushOutbox, pendingReviews, applyPending, pendingToday, subscribePendingCount,
@@ -773,31 +774,59 @@ export default function Home() {
       setEngagement(withDue);
       scheduleStreakReminders(withDue, due.length);
 
-      // Widget Android : même chiffres que l'accueil, recalculés ensuite selon l'heure
-      const today = toLocalDateKey();
-      const studiedNow = waiting.reviews > 0; // réponses du jour pas encore envoyées
-      updateWidget({
-        day: today,
-        reviews: allCards.filter(card => !isNewCard(card) && card.next_review).map(card => String(card.next_review)),
-        newCount: allCards.filter(card => isNewCard(card)).length,
-        dailyGoal: withDue.dailyGoal,
-        newCardsPerDay: withDue.newCardsPerDay,
-        todayCount: withDue.todayCount,
-        newToday: withDue.newToday,
-        lastStudyDate: studiedNow ? today : withDue.lastStudyDate,
-        currentStreak: studiedNow && withDue.lastStudyDate !== today ? withDue.streak + 1 : withDue.storedStreak,
-        freezes: withDue.freezes,
-        // Widget "Question" : questions de cartes dues (texte brut, cartes classiques et
-        // fiches), dans un ordre mélangé, 12 au plus
-        questions: due
-          .map(card => stripRichText(card.reversed ? questionText(card) : cardTitle(card)).replace(/\s+/g, ' ').trim())
-          .filter(Boolean)
-          .sort(() => Math.random() - 0.5)
-          .slice(0, 12),
-      });
+      // Widget Android : mêmes chiffres que l'accueil, recalculés ensuite selon l'heure
+      updateWidget(widgetSnapshot(allCards, withDue, waiting.reviews > 0));
     } catch (err) {
       logError('Home.updateHomeScreenCard', err);
       setHomeCard(null); // En cas d'erreur, on n'affiche rien
+    }
+  }
+
+  // Instantané du widget Android (lib/widget.ts) : chiffres de l'accueil, que le widget
+  // recalcule ensuite selon l'heure (cartes qui deviennent dues, minuit).
+  function widgetSnapshot(allCards: Card[], eng: Engagement, studiedNow: boolean): WidgetSnapshot {
+    const today = toLocalDateKey();
+    const due = allCards.filter(card => isDue(card.next_review));
+    return {
+      day: today,
+      reviews: allCards.filter(card => !isNewCard(card) && card.next_review).map(card => String(card.next_review)),
+      newCount: allCards.filter(card => isNewCard(card)).length,
+      dailyGoal: eng.dailyGoal,
+      newCardsPerDay: eng.newCardsPerDay,
+      todayCount: eng.todayCount,
+      newToday: eng.newToday,
+      lastStudyDate: studiedNow ? today : eng.lastStudyDate,
+      currentStreak: studiedNow && eng.lastStudyDate !== today ? eng.streak + 1 : eng.storedStreak,
+      freezes: eng.freezes,
+      // Widget "Question" : questions de cartes dues (texte brut, cartes classiques et
+      // fiches), dans un ordre mélangé, 12 au plus
+      questions: due
+        .map(card => stripRichText(card.reversed ? questionText(card) : cardTitle(card)).replace(/\s+/g, ' ').trim())
+        .filter(Boolean)
+        .sort(() => Math.random() - 0.5)
+        .slice(0, 12),
+    };
+  }
+
+  /**
+   * Remet le widget à jour sans toucher à l'écran. Appelé quand l'app passe en arrière-plan,
+   * depuis n'importe quel écran : sinon le widget gardait les chiffres d'avant une révision
+   * quittée en cours de route, ou d'avant des cartes ajoutées, jusqu'au retour sur l'accueil.
+   */
+  async function refreshWidgetSnapshot() {
+    if (!user) return;
+    try {
+      const [allCards, stored, pending] = await Promise.all([
+        fetchAllCards(), StatsTracker.getEngagement(user.id), pendingReviews(user.id),
+      ]);
+      const waiting = pendingToday(pending);
+      updateWidget(widgetSnapshot(allCards, {
+        ...stored,
+        todayCount: stored.todayCount + waiting.reviews,
+        newToday: stored.newToday + waiting.newCards,
+      }, waiting.reviews > 0));
+    } catch (err) {
+      logError('Home.refreshWidgetSnapshot', err);
     }
   }
 
@@ -846,13 +875,22 @@ export default function Home() {
   const [pendingCount, setPendingCount] = useState(0);
   useEffect(() => subscribePendingCount(setPendingCount), []);
 
-  // Retour dans l'app (réseau peut-être revenu) : on retente l'envoi
+  // Retour dans l'app (réseau peut-être revenu) : on retente l'envoi.
+  // Départ de l'app : la dernière réponse devient définitive (plus d'annulation possible
+  // hors de l'app, et elle ne doit pas se perdre si Android tue l'app), puis le widget
+  // est remis à jour. Via une ref : l'écouteur garde sinon les fonctions du premier rendu.
+  const appStateRef = useRef<(state: string) => void>(() => {});
+  appStateRef.current = state => {
+    if (state === 'active') sendPendingReviews();
+    if (state === 'background') {
+      flushPendingAnswer();
+      writeQueueRef.current.then(() => refreshWidgetSnapshot());
+    }
+  };
   useEffect(() => {
-    const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active') sendPendingReviews();
-    });
+    const subscription = AppState.addEventListener('change', state => appStateRef.current(state));
     return () => subscription.remove();
-  }, [user]);
+  }, []);
 
   const openQuickAdd = () => {
     if (!user) {

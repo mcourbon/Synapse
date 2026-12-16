@@ -261,7 +261,7 @@ separate update, so a DB without the migration still works (engagement just stay
 - **Background task** (`lib/notifications.ts`, Android): `TaskManager.defineTask` must run at JS
   startup, so `index.js` imports the module (otherwise a headless wake finds no task and
   nothing happens until the app is opened). Registered on every start (`ensureBackgroundRefresh`,
-  ~hourly, re-registered once via `backgroundTaskVersion`), even with reminders off: it redraws
+  every 30 min at best, re-registered once via `backgroundTaskVersion`), even with reminders off: it redraws
   the widgets (`refreshWidgets`), then, if reminders are on, notifies due cards at most every
   6 h and only 9h–22h. Disabling reminders no longer unregisters it.
 - **Card window** (`components/CardDetailModal.tsx`, a tap on a card in a collection): recto and
@@ -343,10 +343,13 @@ cards still needs the network, on purpose (no conflict handling).
 `react-native-android-widget` pinned to 0.17.2 (last version for Expo < 54; bump it with the SDK).
 Native: shipped with app version / runtime 1.2.0, so OTA updates for 1.1.0 builds no longer
 apply to it and vice versa. Entry point is `index.js` (`expo-router/entry`, then the widget headless task and the
-background task). The home screen writes a snapshot (`updateWidget`: seen cards' next_review,
-new-card count, goal settings, today's counts, streak data) to AsyncStorage and redraws; Android
-redraws hourly (`updatePeriodMillis`, often delayed by battery savers, hence also the background
-task above) through `widget/taskHandler.tsx`, which recomputes from
+background task). The home screen writes a snapshot (`updateWidget` + `widgetSnapshot()`: seen
+cards' next_review, new-card count, goal settings, today's counts, streak data) to AsyncStorage and
+redraws, on each home load AND whenever the app goes to the background from any screen
+(`refreshWidgetSnapshot`, after making the undoable last answer final): otherwise a review left
+mid-session or cards added elsewhere kept the widget stale until the next home load. Android
+redraws every 30 min (`updatePeriodMillis` 1800000, its minimum; often delayed by battery savers,
+hence also the background task above; app.json change, so it needs a new build) through `widget/taskHandler.tsx`, which recomputes from
 the snapshot with `widgetState()` (cards become due as days pass, counts reset at midnight) —
 no network in the widget. Tap opens the app. Four widgets to pick from (names in app.json, render
 switch in `renderSynapseWidget`): `Synapse` (2×2 classic), `SynapseMini` (3×1 strip), `SynapseGoal`

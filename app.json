@@ -52,7 +52,7 @@
               "targetCellWidth": 2,
               "targetCellHeight": 2,
               "resizeMode": "horizontal|vertical",
-              "updatePeriodMillis": 3600000
+              "updatePeriodMillis": 1800000
             },
             {
               "name": "SynapseMini",
@@ -63,7 +63,7 @@
               "targetCellWidth": 3,
               "targetCellHeight": 1,
               "resizeMode": "horizontal",
-              "updatePeriodMillis": 3600000
+              "updatePeriodMillis": 1800000
             },
             {
               "name": "SynapseGoal",
@@ -74,7 +74,7 @@
               "targetCellWidth": 2,
               "targetCellHeight": 2,
               "resizeMode": "horizontal|vertical",
-              "updatePeriodMillis": 3600000
+              "updatePeriodMillis": 1800000
             },
             {
               "name": "SynapseQuestion",
@@ -85,7 +85,7 @@
               "targetCellWidth": 4,
               "targetCellHeight": 2,
               "resizeMode": "horizontal|vertical",
-              "updatePeriodMillis": 3600000
+              "updatePeriodMillis": 1800000
             }
           ]
         }

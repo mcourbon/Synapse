@@ -1,6 +1,6 @@
 // widget/taskHandler.tsx
 // Appelé par Android hors de l'app : widget ajouté, mise à jour périodique (toutes les
-// heures, cf. app.json), redimensionné. On redessine depuis le dernier instantané.
+// 30 min, le minimum d'Android, cf. app.json), redimensionné. On redessine depuis le dernier instantané.
 import type { WidgetTaskHandlerProps } from 'react-native-android-widget';
 import { renderSynapseWidget } from '../lib/widget';
 

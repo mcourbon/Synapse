@@ -21,7 +21,7 @@ import { logError } from './logger';
 export const NOTIFICATIONS_ENABLED_KEY = 'reviewRemindersEnabled';
 const BACKGROUND_TASK_NAME = 'synapse-due-cards-check';
 const BACKGROUND_TASK_VERSION_KEY = 'backgroundTaskVersion';
-const BACKGROUND_TASK_VERSION = '2';
+const BACKGROUND_TASK_VERSION = '3'; // 3 : toutes les 30 min (widgets plus frais)
 const LAST_NOTIFIED_KEY = 'reviewReminderLastNotifiedAt';
 const NOTIFY_MIN_GAP_MS = 6 * 3_600_000;
 /** Heures locales où la tâche de fond peut notifier : de 9 h à 21 h 59. */
@@ -95,12 +95,12 @@ async function notifyDueCardsIfNeeded(): Promise<void> {
 export async function ensureBackgroundRefresh(): Promise<void> {
   if (Platform.OS !== 'android') return;
   try {
-    // Les anciennes versions l'inscrivaient toutes les 6 h : on la réinscrit une fois.
+    // Les anciennes versions l'inscrivaient toutes les 6 h puis 1 h : on la réinscrit une fois.
     const registered = await TaskManager.isTaskRegisteredAsync(BACKGROUND_TASK_NAME);
     if (registered && (await AsyncStorage.getItem(BACKGROUND_TASK_VERSION_KEY)) === BACKGROUND_TASK_VERSION) return;
     if (registered) await BackgroundTask.unregisterTaskAsync(BACKGROUND_TASK_NAME);
     await BackgroundTask.registerTaskAsync(BACKGROUND_TASK_NAME, {
-      minimumInterval: 60, // minutes ; l'OS peut espacer davantage
+      minimumInterval: 30, // minutes ; l'OS peut espacer davantage (économie de batterie)
     });
     await AsyncStorage.setItem(BACKGROUND_TASK_VERSION_KEY, BACKGROUND_TASK_VERSION);
   } catch (error) {
