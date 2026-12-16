@@ -170,10 +170,10 @@ instead of the login screen.
 
 - Un seul projet Supabase pour toutes les apps de la famille, **un compte commun** (`auth.users`).
   Chaque app a son schéma : Synapse = `public` (`decks`, `cards`, `user_stats`, bucket `avatars`),
-  Papille (app calories, ex-Leptine, dépôt `../Papille`) = `leptine` (nom historique gardé), Axone (muscu, à venir) = `axone`.
+  Papille (app calories, ex-Leptine, dépôt `../Papille`) = `papille` (renommé depuis `leptine` le 16/12/2026), Axone (muscu, à venir) = `axone`.
   Ne jamais toucher aux tables d'une autre app depuis une app.
 - Emails d'auth partagés (Auth > Emails) : « Confirm sign up » en français, version Papille si
-  `user_metadata.leptine` est posé à l'inscription, sinon version Synapse ; « Reset password » =
+  `user_metadata.papille` (ou l'ancien `leptine`) est posé à l'inscription, sinon version Synapse ; « Reset password » =
   code à 6 chiffres (`{{ .Token }}`) à saisir dans l'app (Papille le gère ; pas encore Synapse).
 - **Sauvegardes** : le plan gratuit n'en a aucune. Dépôt privé `mcourbon/sauvegardes-supabase` :
   GitHub Actions exporte chaque nuit rôles, structure, données et comptes (`auth`), gardés 30 jours
