@@ -5,6 +5,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Workflow
 
 - **Never run `git push` without asking first and getting an explicit yes** — every time, no exceptions. Permission to push one change does not carry over to the next change later in the same session, even if the earlier instruction was "commit et push". Local commits without pushing are fine to do proactively.
+- OTA updates: `npx eas-cli@latest update --channel preview -m "…"`. The phone runs a **preview** build (channel `preview`); an update sent to `production` never reaches it (happened on 16/12/2026).
+- UI wording (decided 20/12/2026): « collection » (never « deck »), « Recto / Verso » (not « Question / Réponse »), always « tu » — except the privacy policy, which stays in « vous ».
 
 ## Commands
 
