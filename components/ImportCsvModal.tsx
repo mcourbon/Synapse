@@ -147,11 +147,11 @@ export default function ImportCsvModal({ visible, onClose, onImported }: ImportC
     if (!user || parsedCards.length === 0) return;
 
     if (destination === 'new' && !newDeckName.trim()) {
-      Alert.alert('Erreur', 'Donnez un nom à la nouvelle collection');
+      Alert.alert('Erreur', 'Donne un nom à la nouvelle collection');
       return;
     }
     if (destination === 'existing' && !selectedDeckId) {
-      Alert.alert('Erreur', 'Choisissez une collection');
+      Alert.alert('Erreur', 'Choisis une collection');
       return;
     }
 

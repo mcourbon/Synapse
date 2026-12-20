@@ -1359,7 +1359,7 @@ titleUnderline: {
           <Ionicons name="library-outline" size={80} color="#ccc" />
           <Text style={styles.emptyText}>Aucune carte</Text>
           <Text style={styles.emptySubtext}>
-            Commencez par ajouter votre première carte !
+            Commence par ajouter ta première carte !
           </Text>
         </View>
       ) : (
@@ -1550,7 +1550,7 @@ titleUnderline: {
                     <Text style={styles.ficheHint}>
                       {answerReady
                         ? 'Fiche terminée'
-                        : `Touchez pour la suite · ${revealedSteps}/${trainingFicheSteps.length}`}
+                        : `Touche pour la suite · ${revealedSteps}/${trainingFicheSteps.length}`}
                     </Text>
                   </>
                 ) : (
@@ -1748,11 +1748,11 @@ titleUnderline: {
             </Text>
 
             <Text style={styles.endSessionSubtitle}>
-              Vous avez terminé toutes les cartes
+              Tu as terminé toutes les cartes
             </Text>
 
             <Text style={styles.endSessionMessage}>
-              Continuez pour réviser à nouveau ou terminez votre session.
+              Continue pour réviser à nouveau ou termine ta session.
             </Text>
 
             <SessionSummary

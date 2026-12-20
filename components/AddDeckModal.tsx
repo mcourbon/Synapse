@@ -228,7 +228,7 @@ export default function AddDeckModal({
     
     // Validation de longueur
     if (!cleanName) {
-      Alert.alert('Erreur', 'Veuillez donner un nom à votre collection');
+      Alert.alert('Erreur', 'Donne un nom à ta collection');
       return;
     }
     
@@ -250,7 +250,7 @@ export default function AddDeckModal({
     }
 
     if (!user) {
-      Alert.alert('Erreur', 'Vous devez être connecté pour créer une collection');
+      Alert.alert('Erreur', 'Tu dois être connecté pour créer une collection');
       return;
     }
 
@@ -406,7 +406,7 @@ export default function AddDeckModal({
                   ]}
                   value={description}
                   onChangeText={setDescription}
-                  placeholder="Décrivez brièvement le contenu de cette collection..."
+                  placeholder="Décris brièvement le contenu de cette collection..."
                   placeholderTextColor={theme.textMuted}
                   multiline
                   numberOfLines={4}
@@ -491,8 +491,8 @@ export default function AddDeckModal({
               <View style={styles.tipsSection}>
                 <Text style={styles.tipsTitle}>💡 Conseils</Text>
                 <Text style={styles.tipsText}>
-                  • Choisissez un nom descriptif{'\n'}
-                  • Sélectionnez une couleur pour organiser vos collections{'\n'}
+                  • Choisis un nom descriptif{'\n'}
+                  • Sélectionne une couleur pour organiser tes collections{'\n'}
                 </Text>
               </View>
             </View>

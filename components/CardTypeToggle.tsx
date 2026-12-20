@@ -44,7 +44,7 @@ export default function CardTypeToggle({ isFiche, onChange }: CardTypeToggleProp
   });
 
   const options: { label: string; value: boolean }[] = [
-    { label: 'Question / Réponse', value: false },
+    { label: 'Recto / Verso', value: false },
     { label: 'Fiche', value: true },
   ];
 

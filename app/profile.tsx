@@ -128,7 +128,7 @@ const handleChangeAvatar = async () => {
   if (!user) return;
 
   if ((user as any).isGuest) {
-    Alert.alert('Indisponible en mode invité', 'La photo de profil nécessite un vrai compte. Créez un compte pour en profiter.');
+    Alert.alert('Indisponible en mode invité', 'La photo de profil nécessite un vrai compte. Crée un compte pour en profiter.');
     return;
   }
 
@@ -153,7 +153,7 @@ const handleChangeAvatar = async () => {
     if (error.message === 'Permission refusée pour accéder à la galerie') {
       Alert.alert(
         'Permission requise',
-        'Veuillez autoriser l\'accès à vos photos dans les paramètres de votre téléphone.'
+        'Autorise l\'accès à tes photos dans les paramètres de ton téléphone.'
       );
     } else {
       Alert.alert('Erreur', 'Impossible de changer la photo de profil');
@@ -173,7 +173,7 @@ const confirmLogout = async () => {
     await signOut();
   } catch (error) {
     logError('Profile.confirmLogout', error);
-    Alert.alert('Erreur', 'Impossible de se déconnecter. Vérifiez votre connexion et réessayez.');
+    Alert.alert('Erreur', 'Impossible de se déconnecter. Vérifie ta connexion et réessaie.');
   }
 };
 
@@ -189,7 +189,7 @@ const confirmDeleteAccount = async () => {
     setShowDeleteAccountModal(false);
     await signOut();
   } catch (error: any) {
-    Alert.alert('Erreur', error.message || 'Impossible de supprimer le compte. Réessayez plus tard.');
+    Alert.alert('Erreur', error.message || 'Impossible de supprimer le compte. Réessaie plus tard.');
   } finally {
     setDeletingAccount(false);
   }
@@ -203,7 +203,7 @@ const handleToggleNotifications = async (value: boolean) => {
       if (!granted) {
         Alert.alert(
           'Permission refusée',
-          'Autorisez les notifications dans les paramètres de votre téléphone pour activer les rappels.'
+          'Autorise les notifications dans les paramètres de ton téléphone pour activer les rappels.'
         );
         setNotificationsEnabled(false);
         return;
@@ -643,7 +643,7 @@ avatarPlaceholder: {
         ]}
         value={newUsername}
         onChangeText={setNewUsername}
-        placeholder="Votre pseudo"
+        placeholder="Ton pseudo"
         placeholderTextColor={theme.textSecondary}
         maxLength={20}
         autoCapitalize="none"
@@ -694,7 +694,7 @@ avatarPlaceholder: {
 
           {/* Stats */}
           <View style={styles.statsSection}>
-            <Text style={dynamicStyles.sectionTitle}>Vos statistiques</Text>
+            <Text style={dynamicStyles.sectionTitle}>Tes statistiques</Text>
             <View style={styles.statsGrid}>
               {/* Temps d'étude total */}
               <StatTile
@@ -1026,9 +1026,9 @@ avatarPlaceholder: {
             icon="help-circle"
             iconColor={theme.success}
           >
-            <Text style={dynamicStyles.modalSectionTitle}>Votre avis compte</Text>
+            <Text style={dynamicStyles.modalSectionTitle}>Ton avis compte</Text>
             <Text style={dynamicStyles.modalText}>
-              Ce projet est en constante évolution. Si vous avez des idées, des suggestions ou si vous rencontrez un bug, n'hésitez pas à me contacter. Votre retour est précieux pour améliorer l'application.
+              Ce projet est en constante évolution. Si tu as des idées, des suggestions ou si tu rencontres un bug, n'hésite pas à me contacter. Ton retour est précieux pour améliorer l'application.
             </Text>
 
             <Pressable
@@ -1041,14 +1041,14 @@ avatarPlaceholder: {
               <Text style={styles.contactButtonText}>Donner mon avis</Text>
             </Pressable>
 
-            <Text style={dynamicStyles.versionText}>Vous pouvez également nous contacter pour toute autre question.</Text>
+            <Text style={dynamicStyles.versionText}>Tu peux aussi nous contacter pour toute autre question.</Text>
           </InfoModal>
 
           {/* Logout Modal */}
           <ConfirmModal
             visible={showLogoutModal}
             title="Déconnexion"
-            message="Voulez-vous vraiment vous déconnecter ?"
+            message="Veux-tu vraiment te déconnecter ?"
             onConfirm={confirmLogout}
             onCancel={() => setShowLogoutModal(false)}
             confirmText="Déconnexion"
@@ -1060,7 +1060,7 @@ avatarPlaceholder: {
           <ConfirmModal
             visible={showDeleteAccountModal}
             title="Supprimer le compte"
-            message="Cette action est irréversible : votre compte, vos collections, vos cartes et vos statistiques seront définitivement supprimés."
+            message="Cette action est irréversible : ton compte, tes collections, tes cartes et tes statistiques seront définitivement supprimés."
             onConfirm={confirmDeleteAccount}
             onCancel={() => setShowDeleteAccountModal(false)}
             confirmText="Supprimer définitivement"

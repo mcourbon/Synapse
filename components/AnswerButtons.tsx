@@ -53,7 +53,7 @@ export default function AnswerButtons({ onAnswer }: AnswerButtonsProps) {
 
   return (
     <View>
-      <Text style={dynamicStyles.hint}>Swipez la carte, ou :</Text>
+      <Text style={dynamicStyles.hint}>Swipe la carte, ou :</Text>
       <View style={styles.row}>
         <Pressable
           style={({ pressed }) => [

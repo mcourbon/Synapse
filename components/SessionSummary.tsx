@@ -42,7 +42,7 @@ export function endSessionMessage(results: SessionResults): string {
   const count = values.length;
   const cards = `${count} carte${count > 1 ? 's' : ''}`;
   if (count > 0 && values.every(Boolean)) return `Sans faute sur ${cards}, excellent travail !`;
-  return `Vous avez révisé ${cards} aujourd'hui. Excellent travail !`;
+  return `Tu as révisé ${cards} aujourd'hui. Excellent travail !`;
 }
 
 export function startSummaryAnimation(progress: Animated.Value) {

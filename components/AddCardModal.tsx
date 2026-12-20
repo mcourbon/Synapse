@@ -458,18 +458,18 @@ export default function AddCardModal({
 
   const handleAddCard = async () => {
     if (!canSave) {
-      Alert.alert('Erreur', cardIsFiche ? 'Veuillez remplir la fiche' : 'Veuillez remplir le recto et le verso');
+      Alert.alert('Erreur', cardIsFiche ? 'Remplis la fiche' : 'Remplis le recto et le verso');
       return;
     }
 
     const targetDeckId = deckId || selectedDeckId;
     if (!targetDeckId) {
-      Alert.alert('Erreur', 'Veuillez sélectionner une collection');
+      Alert.alert('Erreur', 'Sélectionne une collection');
       return;
     }
 
     if (!user) {
-      Alert.alert('Erreur', 'Vous devez être connecté pour ajouter une carte');
+      Alert.alert('Erreur', 'Tu dois être connecté pour ajouter une carte');
       return;
     }
 
@@ -611,7 +611,7 @@ export default function AddCardModal({
                 {decks.length === 0 ? (
                   <View style={styles.noDeckContainer}>
                     <Text style={styles.noDeckText}>
-                      Vous n'avez pas encore de collection. Créez-en une pour commencer !
+                      Tu n'as pas encore de collection. Crées-en une pour commencer !
                     </Text>
                     <Pressable 
                       style={styles.createDeckButton}
@@ -662,7 +662,7 @@ export default function AddCardModal({
                 </View>
 
                 <View style={styles.inputGroup}>
-                  <LabelWithFormat label={cardIsFiche ? 'Fiche' : 'Question'} labelStyle={styles.label} formatting={frontFormat} />
+                  <LabelWithFormat label={cardIsFiche ? 'Fiche' : 'Recto'} labelStyle={styles.label} formatting={frontFormat} />
                   <TextInput
                     ref={frontFormat.ref}
                     onSelectionChange={frontFormat.onSelectionChange}
@@ -671,7 +671,7 @@ export default function AddCardModal({
                     onChangeText={setFront}
                     placeholder={cardIsFiche
                       ? "Titre sur la 1re ligne, puis une info par ligne.\nEn révision, elles se dévoilent une à une."
-                      : "Tapez votre question..."}
+                      : "Écris le recto..."}
                     placeholderTextColor={theme.textMuted}
                     multiline
                     numberOfLines={cardIsFiche ? 8 : 4}
@@ -685,7 +685,7 @@ export default function AddCardModal({
                     <View style={staticStyles.duplicateRow}>
                       <Ionicons name="alert-circle" size={15} color={theme.warning} />
                       <Text style={[staticStyles.duplicateText, { color: theme.warning }]}>
-                        {cardIsFiche ? 'Une fiche avec ce titre existe déjà dans la collection' : 'Cette question existe déjà dans la collection'}
+                        {cardIsFiche ? 'Une fiche avec ce titre existe déjà dans la collection' : 'Ce recto existe déjà dans la collection'}
                       </Text>
                     </View>
                   )}
@@ -693,14 +693,14 @@ export default function AddCardModal({
 
                 {!cardIsFiche && (
                 <View style={styles.inputGroup}>
-                  <LabelWithFormat label="Réponse" labelStyle={styles.label} formatting={backFormat} />
+                  <LabelWithFormat label="Verso" labelStyle={styles.label} formatting={backFormat} />
                   <TextInput
                     ref={backFormat.ref}
                     onSelectionChange={backFormat.onSelectionChange}
                     style={[styles.textInput, { outlineWidth: 0, borderColor: theme.primary }]}
                     value={back}
                     onChangeText={setBack}
-                    placeholder="Tapez votre réponse..."
+                    placeholder="Écris le verso..."
                     placeholderTextColor={theme.textMuted}
                     multiline
                     numberOfLines={4}
@@ -806,14 +806,14 @@ export default function AddCardModal({
                       <View style={styles.previewCard}>
                         <Text style={styles.previewLabel}>{cardIsFiche ? 'Fiche' : 'Recto'}</Text>
                         <Text style={styles.previewText}>
-                          {front || 'Votre question...'}
+                          {front || 'Recto...'}
                         </Text>
                       </View>
                       {!cardIsFiche && (
                       <View style={styles.previewCard}>
                         <Text style={styles.previewLabel}>Verso</Text>
                         <Text style={styles.previewText}>
-                          {back || 'Votre réponse...'}
+                          {back || 'Verso...'}
                         </Text>
                       </View>
                       )}

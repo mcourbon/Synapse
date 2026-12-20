@@ -537,7 +537,7 @@ export default function CardDetailModal({ visible, card, onClose, onCardUpdated,
               isEditing ? { height: inputHeight } : [StyleSheet.absoluteFill, staticStyles.hiddenInput],
               Platform.OS === 'web' && ({ outlineWidth: 0 } as any),
             ]}
-            placeholder={isEditing ? (side === 'front' ? (fiche ? 'Titre, puis une info par ligne' : 'Question') : 'Réponse') : undefined}
+            placeholder={isEditing ? (side === 'front' ? (fiche ? 'Titre, puis une info par ligne' : 'Recto') : 'Verso') : undefined}
             placeholderTextColor={theme.textMuted}
             selectionColor={theme.primary}
           />
@@ -697,7 +697,7 @@ export default function CardDetailModal({ visible, card, onClose, onCardUpdated,
         <ConfirmModal
           visible={confirmDelete}
           title={fiche ? 'Supprimer la fiche' : 'Supprimer la carte'}
-          message={`Êtes-vous sûr de vouloir supprimer cette ${fiche ? 'fiche' : 'carte'} ? Cette action ne peut pas être annulée.`}
+          message={`Veux-tu vraiment supprimer cette ${fiche ? 'fiche' : 'carte'} ? Cette action ne peut pas être annulée.`}
           onConfirm={confirmDeletion}
           onCancel={cancelDelete}
           confirmText="Supprimer"

@@ -401,7 +401,7 @@ export default function EditCardModal({ card, deckId, onClose, onSaved, onError 
             </View>
 
             <View style={styles.inputGroup}>
-              <LabelWithFormat label={isFicheCard ? 'Fiche' : 'Question'} labelStyle={styles.label} formatting={frontFormat} />
+              <LabelWithFormat label={isFicheCard ? 'Fiche' : 'Recto'} labelStyle={styles.label} formatting={frontFormat} />
               <TextInput
                 ref={frontFormat.ref}
                 onSelectionChange={frontFormat.onSelectionChange}
@@ -410,7 +410,7 @@ export default function EditCardModal({ card, deckId, onClose, onSaved, onError 
                 onChangeText={setFront}
                 placeholder={isFicheCard
                   ? "Titre sur la 1re ligne, puis une info par ligne.\nEn révision, elles se dévoilent une à une."
-                  : "Tapez votre question..."}
+                  : "Écris le recto..."}
                 placeholderTextColor={theme.textMuted}
                 multiline
                 numberOfLines={isFicheCard ? 8 : 4}
@@ -424,14 +424,14 @@ export default function EditCardModal({ card, deckId, onClose, onSaved, onError 
 
             {!isFicheCard && (
               <View style={styles.inputGroup}>
-                <LabelWithFormat label="Réponse" labelStyle={styles.label} formatting={backFormat} />
+                <LabelWithFormat label="Verso" labelStyle={styles.label} formatting={backFormat} />
                 <TextInput
                   ref={backFormat.ref}
                   onSelectionChange={backFormat.onSelectionChange}
                   style={[styles.textInput, { outlineWidth: 0, borderColor: theme.primary }]}
                   value={back}
                   onChangeText={setBack}
-                  placeholder="Tapez votre réponse..."
+                  placeholder="Écris le verso..."
                   placeholderTextColor={theme.textMuted}
                   multiline
                   numberOfLines={4}
@@ -537,14 +537,14 @@ export default function EditCardModal({ card, deckId, onClose, onSaved, onError 
                   <View style={styles.previewCard}>
                     <Text style={styles.previewLabel}>{isFicheCard ? 'Fiche' : 'Recto'}</Text>
                     <Text style={styles.previewText}>
-                      {front || 'Votre question...'}
+                      {front || 'Recto...'}
                     </Text>
                   </View>
                   {!isFicheCard && (
                     <View style={styles.previewCard}>
                       <Text style={styles.previewLabel}>Verso</Text>
                       <Text style={styles.previewText}>
-                        {back || 'Votre réponse...'}
+                        {back || 'Verso...'}
                       </Text>
                     </View>
                   )}

@@ -738,7 +738,7 @@ const handleDeleteDeck = async () => {
               <Ionicons name="albums-outline" size={80} color={theme.textSecondary} />
               <Text style={styles.emptyText}>Aucune collection trouvée</Text>
               <Text style={styles.emptySubtext}>
-                Créez-en une pour commencer !
+                Crées-en une pour commencer !
               </Text>
             </View>
           ) : searching ? (
@@ -901,7 +901,7 @@ const handleDeleteDeck = async () => {
 <ConfirmModal
   visible={showDeleteConfirm}
   title="Supprimer la collection"
-  message={`Êtes-vous sûr de vouloir supprimer "${selectedDeck?.name}" ? Cette action supprimera également toutes les cartes et ne peut pas être annulée.`}
+  message={`Veux-tu vraiment supprimer "${selectedDeck?.name}" ? Cette action supprimera également toutes les cartes et ne peut pas être annulée.`}
   onConfirm={handleDeleteDeck}
   onCancel={() => setShowDeleteConfirm(false)}
   confirmText="Supprimer"

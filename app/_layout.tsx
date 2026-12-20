@@ -87,7 +87,7 @@ function RootLayoutNav() {
               <Ionicons name="cloud-offline-outline" size={48} color={theme.textSecondary} />
               <Text style={dynamicStyles.loadingTitle}>Serveur injoignable</Text>
               <Text style={dynamicStyles.loadingMessage}>
-                Vérifiez votre connexion internet puis réessayez.
+                Vérifie ta connexion internet puis réessaie.
               </Text>
               <Pressable
                 style={({ pressed }) => [dynamicStyles.retryButton, pressed && { opacity: 0.7 }]}

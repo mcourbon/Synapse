@@ -162,7 +162,7 @@ export function SynapseQuestionWidget({ state, c }: { state: WidgetState; c: Pal
         </FlexWidget>
       )}
       <TextWidget
-        text={state.due > 0 ? `${plural(state.due, 'carte')} à réviser · touche pour la réponse` : goalLine(state)}
+        text={state.due > 0 ? `${plural(state.due, 'carte')} à réviser · touche pour le verso` : goalLine(state)}
         style={{ fontSize: 12, fontWeight: '600', color: c.muted }}
         maxLines={1}
       />

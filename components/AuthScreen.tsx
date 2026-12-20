@@ -19,7 +19,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 
 // Réseau coupé ou projet Supabase en pause : plutôt que "Network request failed"
-const SERVER_UNREACHABLE_MESSAGE = 'Serveur injoignable. Vérifiez votre connexion internet et réessayez.';
+const SERVER_UNREACHABLE_MESSAGE = 'Serveur injoignable. Vérifie ta connexion internet et réessaie.';
 
 // Validation du mot de passe
 const validatePassword = (password: string) => {
@@ -154,24 +154,24 @@ export default function AuthScreen() {
 
     // Validation de base pour les champs vides
     if (!email.trim() && !password.trim()) {
-      showError('Veuillez saisir votre email et votre mot de passe');
+      showError('Saisis ton email et ton mot de passe');
       return;
     }
 
     // Validation de l'email
     if (!email.trim()) {
-      showError('Veuillez saisir votre adresse email');
+      showError('Saisis ton adresse email');
       return;
     }
 
     if (!validateEmail(email.trim())) {
-      showError('Veuillez saisir une adresse email valide');
+      showError('Saisis une adresse email valide');
       return;
     }
 
     // Validation du mot de passe
     if (!password.trim()) {
-      showError('Veuillez saisir votre mot de passe');
+      showError('Saisis ton mot de passe');
       return;
     }
 
@@ -179,7 +179,7 @@ export default function AuthScreen() {
       // Validation renforcée pour l'inscription
       const passwordErrors = validatePassword(password);
       if (passwordErrors.length > 0) {
-        showError(`Votre mot de passe doit contenir :\n• ${passwordErrors.join('\n• ')}`);
+        showError(`Ton mot de passe doit contenir :\n• ${passwordErrors.join('\n• ')}`);
         return;
       }
 
@@ -209,14 +209,14 @@ export default function AuthScreen() {
           if (isAuthRetryableFetchError(result.error)) {
             errorMsg = SERVER_UNREACHABLE_MESSAGE;
           } else if (result.error.message.includes('already registered')) {
-            errorMsg = 'Cet email est déjà utilisé. Essayez de vous connecter.';
+            errorMsg = 'Cet email est déjà utilisé. Essaie de te connecter.';
           } else if (result.error.message.includes('invalid email')) {
             errorMsg = 'Format d\'email invalide';
           } else if (result.error.message.includes('weak password')) {
             errorMsg = 'Mot de passe trop faible';
           } else if (result.error.message.includes('too many requests') || result.error.message.includes('rate limit')) {
             handleRateLimit();
-            errorMsg = 'Trop de tentatives rapides. Veuillez patienter 30 secondes.';
+            errorMsg = 'Trop de tentatives rapides. Patiente 30 secondes.';
           }
           
           showError(errorMsg);
@@ -237,17 +237,17 @@ export default function AuthScreen() {
           if (isAuthRetryableFetchError(result.error)) {
             errorMsg = SERVER_UNREACHABLE_MESSAGE;
           } else if (result.error.message.includes('Invalid login credentials')) {
-            errorMsg = 'Email ou mot de passe incorrect. Vérifiez vos identifiants ou créez un compte.';
+            errorMsg = 'Email ou mot de passe incorrect. Vérifie tes identifiants ou crée un compte.';
           } else if (result.error.message.includes('Email not confirmed')) {
-            errorMsg = 'Veuillez confirmer votre email avant de vous connecter';
+            errorMsg = 'Confirme ton email avant de te connecter';
           } else if (result.error.message.includes('too many requests')) {
             handleRateLimit();
-            errorMsg = 'Trop de tentatives. Veuillez patienter 30 secondes.';
+            errorMsg = 'Trop de tentatives. Patiente 30 secondes.';
           } else if (result.error.message.includes('User not found') || result.error.message.includes('user not found')) {
-            errorMsg = 'Ce compte n\'existe pas. Veuillez vous inscrire d\'abord.';
+            errorMsg = 'Ce compte n\'existe pas. Inscris-toi d\'abord.';
           } else {
             // Afficher l'erreur générique si non reconnue
-            errorMsg = result.error.message || 'Erreur de connexion. Vérifiez vos identifiants.';
+            errorMsg = result.error.message || 'Erreur de connexion. Vérifie tes identifiants.';
           }
           
           showError(errorMsg);
@@ -256,7 +256,7 @@ export default function AuthScreen() {
         }
       }
     } catch (error: any) {
-      showError(error.message || 'Une erreur inattendue est survenue. Veuillez réessayer.');
+      showError(error.message || 'Une erreur inattendue est survenue. Réessaie.');
     } finally {
       setLoading(false);
     }
@@ -304,10 +304,10 @@ export default function AuthScreen() {
             <Text style={styles.title}>Synapse</Text>
             <Text style={styles.subtitle}>
               {registrationStep === 'confirmation' 
-                ? 'Vérifiez votre email' 
+                ? 'Vérifie ton email' 
                 : isSignUp 
-                  ? 'Créez votre compte' 
-                  : 'Connectez-vous à votre compte'
+                  ? 'Crée ton compte' 
+                  : 'Connecte-toi à ton compte'
               }
             </Text>
           </View>
@@ -337,15 +337,15 @@ export default function AuthScreen() {
               </Text>
               
               <Text style={styles.confirmationInstructions}>
-                Cliquez sur le lien dans l'email pour activer votre compte, puis revenez vous connecter.
+                Clique sur le lien dans l'email pour activer ton compte, puis reviens te connecter.
               </Text>
               
               <View style={styles.confirmationTips}>
-                <Text style={styles.tipsTitle}>💡 Si vous ne voyez pas l'email :</Text>
+                <Text style={styles.tipsTitle}>💡 Si tu ne vois pas l'email :</Text>
                 <Text style={styles.tipsText}>
-                  • Vérifiez votre dossier spam/indésirables{'\n'}
-                  • Attendez quelques minutes{'\n'}
-                  • Vérifiez que l'adresse email est correcte
+                  • Vérifie ton dossier spam/indésirables{'\n'}
+                  • Attends quelques minutes{'\n'}
+                  • Vérifie que l'adresse email est correcte
                 </Text>
               </View>
               
@@ -373,7 +373,7 @@ export default function AuthScreen() {
                     style={[styles.textInput, { outlineWidth: 0 }]}
                     value={email}
                     onChangeText={setEmail}
-                    placeholder="votre@email.com"
+                    placeholder="ton@email.com"
                     placeholderTextColor="#999"
                     keyboardType="email-address"
                     autoCapitalize="none"
@@ -399,7 +399,7 @@ export default function AuthScreen() {
                     style={[styles.textInput, { outlineWidth: 0 }]}
                     value={password}
                     onChangeText={setPassword}
-                    placeholder="Entrez votre mot de passe"
+                    placeholder="Entre ton mot de passe"
                     placeholderTextColor="#999"
                     secureTextEntry={!showPassword}
                     autoComplete={isSignUp ? "new-password" : "current-password"}
@@ -442,7 +442,7 @@ export default function AuthScreen() {
                 {/* Exigences du mot de passe */}
                 {isSignUp && password.length > 0 && passwordErrors.length > 0 && (
                   <View style={styles.passwordRequirements}>
-                    <Text style={styles.requirementsTitle}>Votre mot de passe doit contenir :</Text>
+                    <Text style={styles.requirementsTitle}>Ton mot de passe doit contenir :</Text>
                     {passwordErrors.map((error, index) => (
                       <Text key={index} style={styles.requirementItem}>• {error}</Text>
                     ))}
@@ -464,7 +464,7 @@ export default function AuthScreen() {
                       style={[styles.textInput, { outlineWidth: 0 }]}
                       value={confirmPassword}
                       onChangeText={setConfirmPassword}
-                      placeholder="Confirmez votre mot de passe"
+                      placeholder="Confirme ton mot de passe"
                       placeholderTextColor="#999"
                       secureTextEntry={!showConfirmPassword}
                       autoComplete="new-password"
@@ -507,7 +507,7 @@ export default function AuthScreen() {
                   </View>
                 ) : rateLimited ? (
                   <Text style={styles.submitButtonText}>
-                    Veuillez patienter {countdown}s
+                    Patiente {countdown}s
                   </Text>
                 ) : (
                   <Text style={styles.submitButtonText}>
@@ -520,8 +520,8 @@ export default function AuthScreen() {
               <Pressable style={styles.toggleButton} onPress={toggleMode} disabled={loading}>
                 <Text style={styles.toggleText}>
                   {isSignUp
-                    ? 'Vous avez déjà un compte ? '
-                    : 'Vous n\'avez pas de compte ? '}
+                    ? 'Tu as déjà un compte ? '
+                    : 'Tu n\'as pas de compte ? '}
                   <Text style={styles.toggleLink}>
                     {isSignUp ? 'Se connecter' : 'S\'inscrire'}
                   </Text>
@@ -535,8 +535,8 @@ export default function AuthScreen() {
             <View style={styles.securityInfo}>
               <Text style={styles.securityTitle}>🔒 Sécurité</Text>
               <Text style={styles.securityText}>
-                Nous utilisons un système de sécurité professionnel avec hachage bcrypt pour protéger vos informations. 
-                Votre mot de passe est haché et jamais stocké en clair.
+                Nous utilisons un système de sécurité professionnel avec hachage bcrypt pour protéger tes informations. 
+                Ton mot de passe est haché et jamais stocké en clair.
               </Text>
             </View>
           )}
@@ -562,7 +562,7 @@ export default function AuthScreen() {
               </Pressable>
               
               <Text style={styles.demoDescription}>
-                Testez l'application sans créer de compte. Vos données resteront locales.
+                Teste l'application sans créer de compte. Tes données resteront locales.
               </Text>
             </View>
           )}

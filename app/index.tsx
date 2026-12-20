@@ -894,7 +894,7 @@ export default function Home() {
 
   const openQuickAdd = () => {
     if (!user) {
-      Alert.alert('Connexion requise', 'Vous devez être connecté pour ajouter des cartes');
+      Alert.alert('Connexion requise', 'Tu dois être connecté pour ajouter des cartes');
       return;
     }
     setShowQuickAddModal(true);
@@ -902,29 +902,29 @@ export default function Home() {
 
   const motivationalMessages = [
     "Prêt à apprendre quelque chose de nouveau ?",
-    "Chaque carte révisée vous rapproche de vos objectifs !",
+    "Chaque carte révisée te rapproche de tes objectifs !",
     "L'apprentissage est un voyage, pas une destination",
-    "Votre cerveau est votre meilleur allié",
+    "Ton cerveau est ton meilleur allié",
     "Aujourd'hui est le jour parfait pour réviser !",
     "La connaissance est le pouvoir le plus précieux",
-    "Transformez vos minutes en moments d'apprentissage",
-    "Chaque révision compte, continuez comme ça !",
-    "Votre future version vous remerciera",
+    "Transforme tes minutes en moments d'apprentissage",
+    "Chaque révision compte, continue comme ça !",
+    "Ta future version te remerciera",
     "L'excellence est une habitude, pas un accident",
-    "Apprenez aujourd'hui, brillez demain !",
-    "Votre potentiel est illimité",
+    "Apprends aujourd'hui, brille demain !",
+    "Ton potentiel est illimité",
     "La répétition est la mère de l'apprentissage",
-    "Investissez en vous, c'est le meilleur placement !",
+    "Investis en toi, c'est le meilleur placement !",
     "Petit à petit, l'oiseau fait son nid",
-    "Votre détermination vous mènera loin",
+    "Ta détermination te mènera loin",
     "Chaque expert était autrefois un débutant",
     "L'apprentissage n'a pas d'âge limite",
-    "Transformez votre curiosité en connaissance",
-    "Vous êtes capable de plus que vous ne le pensez !"
+    "Transforme ta curiosité en connaissance",
+    "Tu es capable de plus que tu ne le penses !"
   ];
 
   const getWelcomeMessage = () => {
-    if (!user) return 'Bienvenue sur votre app de révision !';
+    if (!user) return 'Bienvenue sur ton app de révision !';
 
     const now = new Date();
     const startOfYear = new Date(now.getFullYear(), 0, 0);
@@ -948,7 +948,7 @@ export default function Home() {
       return scopeName ? 'Cette collection est à jour !' : "Tout est révisé pour aujourd'hui !";
     }
     // Cas 3: L'utilisateur n'a encore jamais créé de carte
-    return "Commencez par créer votre première collection !";
+    return "Commence par créer ta première collection !";
   };
 
   // Ligne sous le texte de la tinycard : combien il en reste, ou quand ça reprend.
@@ -1567,7 +1567,7 @@ export default function Home() {
                         <Text style={styles.ficheHint}>
                           {answerReady
                             ? 'Fiche terminée'
-                            : `Touchez pour la suite · ${revealedSteps}/${currentFicheSteps.length}`}
+                            : `Touche pour la suite · ${revealedSteps}/${currentFicheSteps.length}`}
                         </Text>
                       </>
                     ) : (
