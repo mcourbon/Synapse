@@ -157,24 +157,24 @@ days (repo secrets `SUPABASE_URL` / `SUPABASE_ANON_KEY`). Requests time out afte
 "Serveur injoignable" + retry (`connectionError` / `retryConnection` in AuthContext)
 instead of the login screen.
 
-### Cohérence entre les apps de la famille (marque Endogène : Synapse, Papille ex-Leptine, Axone muscu à venir, méditation à venir)
+### Cohérence entre les apps de la famille (marque Endogène : Synapse, Leptine, Axone muscu à venir, méditation à venir)
 
 - Icônes : Phosphor, version **bold**, partout et toujours (`fill` pour un état actif seulement).
   Pas d'autre jeu, pas d'emoji comme icône. Synapse utilise encore Ionicons / MaterialCommunityIcons :
   à migrer vers Phosphor bold (phosphor-react-native, import icône par icône).
 - Formes communes : cartes arrondies (16), bouton + carré arrondi en bas à droite, cases rondes ;
-  chaque app garde sa couleur (Synapse bleu, Papille vert).
+  chaque app garde sa couleur (Synapse bleu, Leptine vert).
 - Textes d'information impersonnels ; rien ne doit bouger ou se redimensionner à la sélection.
 
-### Projet Supabase partagé : Synapse + Papille (+ futures apps)
+### Projet Supabase partagé : Synapse + Leptine (+ futures apps)
 
 - Un seul projet Supabase pour toutes les apps de la famille, **un compte commun** (`auth.users`).
   Chaque app a son schéma : Synapse = `public` (`decks`, `cards`, `user_stats`, bucket `avatars`),
-  Papille (app calories, ex-Leptine, dépôt `../Papille`) = `papille` (renommé depuis `leptine` le 16/12/2026), Axone (muscu, à venir) = `axone`.
+  Leptine (app calories, dépôt `../Leptine`) = `leptine` (nommé `papille` du 16 au 20/12/2026), Axone (muscu, à venir) = `axone`.
   Ne jamais toucher aux tables d'une autre app depuis une app.
-- Emails d'auth partagés (Auth > Emails) : « Confirm sign up » en français, version Papille si
-  `user_metadata.papille` (ou l'ancien `leptine`) est posé à l'inscription, sinon version Synapse ; « Reset password » =
-  code à 6 chiffres (`{{ .Token }}`) à saisir dans l'app (Papille le gère ; pas encore Synapse).
+- Emails d'auth partagés (Auth > Emails) : « Confirm sign up » en français, version Leptine si
+  `user_metadata.leptine` (ou `papille`) est posé à l'inscription, sinon version Synapse ; « Reset password » =
+  code à 6 chiffres (`{{ .Token }}`) à saisir dans l'app (Leptine le gère ; pas encore Synapse).
 - **Sauvegardes** : le plan gratuit n'en a aucune. Dépôt privé `mcourbon/sauvegardes-supabase` :
   GitHub Actions exporte chaque nuit rôles, structure, données et comptes (`auth`), gardés 30 jours
   (Actions > Artifacts). Secret `SUPABASE_DB_URL` = chaîne « Session pooler » avec le mot de passe
