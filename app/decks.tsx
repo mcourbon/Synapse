@@ -403,7 +403,7 @@ saveButton: {
       if (error) {
         logError('Decks.fetchDecks', error);
         if (!isNetworkError(error) || !(await showCachedDecks())) {
-          Alert.alert('Erreur', 'Impossible de charger les decks');
+          Alert.alert('Erreur', 'Impossible de charger les collections');
         }
       } else {
         setOffline(false);
@@ -415,7 +415,7 @@ saveButton: {
       // Exception réseau (hors-ligne, timeout) : même retour utilisateur que l'erreur Supabase
       logError('Decks.fetchDecks', error);
       if (!isNetworkError(error) || !(await showCachedDecks())) {
-        Alert.alert('Erreur', 'Impossible de charger les decks');
+        Alert.alert('Erreur', 'Impossible de charger les collections');
       }
     } finally {
       setLoading(false);

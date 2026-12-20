@@ -773,7 +773,7 @@ titleUnderline: {
       if (deckError) {
         // Hors ligne : collection et cartes depuis le cache (entraînement possible)
         if (isNetworkError(deckError) && (await showCachedDeck())) return;
-        showError('Impossible de charger le deck');
+        showError('Impossible de charger la collection');
         router.back();
         return;
       }
@@ -849,7 +849,7 @@ titleUnderline: {
     // Recherche ou catégorie active : on s'entraîne seulement sur les cartes affichées
     const pool = isFiltered ? visibleCards : cards;
     if (pool.length === 0) {
-      showError(isFiltered ? 'Aucune carte ne correspond à ta recherche' : 'Ce deck ne contient aucune carte à réviser');
+      showError(isFiltered ? 'Aucune carte ne correspond à ta recherche' : 'Cette collection ne contient aucune carte à réviser');
       return;
     }
 
@@ -1295,7 +1295,7 @@ titleUnderline: {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.mainContent}>
-          <Text style={styles.errorText}>Deck introuvable</Text>
+          <Text style={styles.errorText}>Collection introuvable</Text>
         </View>
       </SafeAreaView>
     );
@@ -1771,7 +1771,7 @@ titleUnderline: {
                   <Ionicons name="home-outline" size={22} color={theme.textSecondary} />
                 </View>
                 <Text style={styles.stopButtonText}>Terminer</Text>
-                <Text style={styles.stopButtonSubtext}>Retour au deck</Text>
+                <Text style={styles.stopButtonSubtext}>Retour à la collection</Text>
               </Pressable>
 
               {/* Bouton Continuer */}

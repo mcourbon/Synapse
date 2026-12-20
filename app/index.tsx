@@ -948,7 +948,7 @@ export default function Home() {
       return scopeName ? 'Cette collection est à jour !' : "Tout est révisé pour aujourd'hui !";
     }
     // Cas 3: L'utilisateur n'a encore jamais créé de carte
-    return "Commencez par créer votre premier deck !";
+    return "Commencez par créer votre première collection !";
   };
 
   // Ligne sous le texte de la tinycard : combien il en reste, ou quand ça reprend.

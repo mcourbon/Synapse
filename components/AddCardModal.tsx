@@ -401,7 +401,7 @@ export default function AddCardModal({
     } catch (err) {
       // Sans la liste des decks, impossible de choisir où ranger la carte
       logError('AddCardModal.fetchDecks', err);
-      Alert.alert('Erreur', 'Impossible de charger les decks');
+      Alert.alert('Erreur', 'Impossible de charger les collections');
     }
   };
 
@@ -464,7 +464,7 @@ export default function AddCardModal({
 
     const targetDeckId = deckId || selectedDeckId;
     if (!targetDeckId) {
-      Alert.alert('Erreur', 'Veuillez sélectionner un deck');
+      Alert.alert('Erreur', 'Veuillez sélectionner une collection');
       return;
     }
 
@@ -606,7 +606,7 @@ export default function AddCardModal({
             {/* Sélection de deck (seulement si deckId n'est pas fourni) */}
             {!deckId && (
               <View style={styles.inputGroup}>
-                <Text style={styles.label}>Deck de destination</Text>
+                <Text style={styles.label}>Collection de destination</Text>
                 
                 {decks.length === 0 ? (
                   <View style={styles.noDeckContainer}>
